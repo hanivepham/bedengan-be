@@ -6,7 +6,7 @@ import pool from '../config/db';
 export const AdminModel = {
   findByEmail: async (email: string) => {
     const [rows]: any = await pool.query(
-      'SELECT id, name, email, password_hash, created_at FROM admins WHERE email = ?',
+      'SELECT id, name, email, password_hash, role, created_at FROM admins WHERE email = ?',
       [String(email).trim().toLowerCase()]
     );
     return rows[0] || null;
@@ -14,7 +14,7 @@ export const AdminModel = {
 
   findById: async (id: number | string) => {
     const [rows]: any = await pool.query(
-      'SELECT id, name, email, created_at FROM admins WHERE id = ?',
+      'SELECT id, name, email, role, created_at FROM admins WHERE id = ?',
       [id]
     );
     return rows[0] || null;
@@ -28,11 +28,21 @@ export const AdminModel = {
     return rows[0] || null;
   },
 
-  updateProfile: async (id: number | string, { name, passwordHash }: { name: string; passwordHash: string }) => {
-    await pool.query(
-      'UPDATE admins SET name = ?, password_hash = ? WHERE id = ?',
-      [name, passwordHash, id]
-    );
+  updateProfile: async (
+    id: number | string,
+    { name, email, passwordHash }: { name: string; email?: string; passwordHash: string }
+  ) => {
+    if (email !== undefined) {
+      await pool.query(
+        'UPDATE admins SET name = ?, email = ?, password_hash = ? WHERE id = ?',
+        [name, email, passwordHash, id]
+      );
+    } else {
+      await pool.query(
+        'UPDATE admins SET name = ?, password_hash = ? WHERE id = ?',
+        [name, passwordHash, id]
+      );
+    }
     return AdminModel.findById(id);
   }
 };

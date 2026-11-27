@@ -46,18 +46,19 @@ const runSeed = async () => {
   try {
     console.log(`[SEED] Membuat tabel-tabel di database '${dbName}'...`);
 
-    // 1. Tabel Admins
+    // 1. Tabel Admins (Kategori 1: Pengguna & Peran / RBAC)
     await conn.query(`
       CREATE TABLE IF NOT EXISTS admins (
         id INT AUTO_INCREMENT PRIMARY KEY,
         name VARCHAR(100) NOT NULL,
         email VARCHAR(100) UNIQUE NOT NULL,
         password_hash VARCHAR(255) NOT NULL,
+        role ENUM('admin') NOT NULL DEFAULT 'admin',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    // 2. Tabel Grounds
+    // 2. Tabel Grounds (Kategori 2: Data Master)
     await conn.query(`
       CREATE TABLE IF NOT EXISTS grounds (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -73,11 +74,12 @@ const runSeed = async () => {
         highlight_theme ENUM('green','blue','orange','teal','purple') DEFAULT 'green',
         image_url VARCHAR(255),
         is_active BOOLEAN DEFAULT TRUE,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_grounds_active (is_active)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    // 3. Tabel Catalogs
+    // 3. Tabel Catalogs (Kategori 2 & 3: Master & Pengajuan Mitra)
     await conn.query(`
       CREATE TABLE IF NOT EXISTS catalogs (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -94,11 +96,13 @@ const runSeed = async () => {
         social_handle VARCHAR(100) DEFAULT NULL,
         tags VARCHAR(255) DEFAULT NULL,
         items JSON NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_catalogs_cat_status (category, status),
+        INDEX idx_catalogs_created_at (created_at)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    // 4. Tabel Rules & Guides
+    // 4. Tabel Rules & Guides (Kategori 2: Data Master)
     await conn.query(`
       CREATE TABLE IF NOT EXISTS rules (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -106,11 +110,12 @@ const runSeed = async () => {
         title VARCHAR(150) NOT NULL,
         description TEXT,
         icon_name VARCHAR(50),
-        display_order INT DEFAULT 0
+        display_order INT DEFAULT 0,
+        INDEX idx_rules_type_order (type, display_order)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    // 5. Tabel Emergency Contacts
+    // 5. Tabel Emergency Contacts (Kategori 2: Data Master)
     await conn.query(`
       CREATE TABLE IF NOT EXISTS emergency_contacts (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -121,7 +126,7 @@ const runSeed = async () => {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    // 6. Tabel Reviews
+    // 6. Tabel Reviews (Kategori 3: Transaksi / Ulasan Pengunjung)
     await conn.query(`
       CREATE TABLE IF NOT EXISTS reviews (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -130,11 +135,12 @@ const runSeed = async () => {
         comment TEXT NOT NULL,
         visit_date VARCHAR(50),
         is_published BOOLEAN DEFAULT TRUE,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_reviews_pub_created (is_published, created_at)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    // 7. Tabel Site Configs
+    // 7. Tabel Site Configs (Kategori 2: Data Master)
     await conn.query(`
       CREATE TABLE IF NOT EXISTS site_configs (
         config_key VARCHAR(100) PRIMARY KEY,
@@ -160,18 +166,101 @@ const runSeed = async () => {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    console.log('[SEED] Seluruh 8 tabel berhasil diverifikasi/dibuat.');
+    // 9. Tabel AI Chat Logs (Kategori 4: Hasil Analisis AI)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS ai_chat_logs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        session_id VARCHAR(100) NULL,
+        sanitized_prompt TEXT NOT NULL,
+        ai_response TEXT NOT NULL,
+        detected_topic VARCHAR(50) NOT NULL DEFAULT 'umum',
+        model_used VARCHAR(80) NULL,
+        response_time_ms INT NOT NULL DEFAULT 0,
+        is_flagged_injection TINYINT(1) NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_ai_logs_topic_created (detected_topic, created_at),
+        INDEX idx_ai_logs_session (session_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // 10. Tabel Audit Logs (Kategori 5: Log Audit & Observability)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        admin_id INT NULL,
+        actor_type ENUM('admin', 'public', 'system') NOT NULL DEFAULT 'public',
+        action VARCHAR(100) NOT NULL,
+        entity_type VARCHAR(50) NULL,
+        entity_id VARCHAR(50) NULL,
+        http_method VARCHAR(10) NOT NULL,
+        endpoint VARCHAR(255) NOT NULL,
+        status_code INT NOT NULL,
+        ip_address VARCHAR(64) NULL,
+        latency_ms INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT fk_audit_logs_admin FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE SET NULL ON UPDATE CASCADE,
+        INDEX idx_audit_logs_action_created (action, created_at),
+        INDEX idx_audit_logs_admin (admin_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // --- MIGRASI IDEMPOTENT UNTUK DATABASE LOKAL YANG SUDAH ADA ---
+    const ensureColumn = async (tableName: string, columnName: string, alterSql: string) => {
+      const [cols]: any = await conn.query(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+        [dbName, tableName, columnName]
+      );
+      if (cols.length === 0) {
+        console.log(`[MIGRATION] Menambahkan kolom '${tableName}.${columnName}'...`);
+        await conn.query(alterSql);
+      }
+    };
+
+    const ensureIndex = async (tableName: string, indexName: string, columnsSql: string) => {
+      const [idxs]: any = await conn.query(
+        `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME = ?`,
+        [dbName, tableName, indexName]
+      );
+      if (idxs.length === 0) {
+        console.log(`[MIGRATION] Menambahkan explicit index '${indexName}' pada tabel '${tableName}'...`);
+        await conn.query(`CREATE INDEX ${indexName} ON ${tableName} (${columnsSql})`);
+      }
+    };
+
+    await ensureColumn(
+      'admins',
+      'role',
+      "ALTER TABLE admins ADD COLUMN role ENUM('admin') NOT NULL DEFAULT 'admin' AFTER password_hash"
+    );
+    // Normalisasi nilai role lama (misal 'superadmin'/'operator') menjadi 'admin' sebelum MODIFY COLUMN
+    await conn.query("UPDATE admins SET role = 'admin' WHERE role != 'admin' OR role IS NULL");
+    await conn.query("ALTER TABLE admins MODIFY COLUMN role ENUM('admin') NOT NULL DEFAULT 'admin'");
+    await ensureColumn(
+      'catalogs',
+      'items',
+      'ALTER TABLE catalogs ADD COLUMN items JSON NULL AFTER tags'
+    );
+
+    await ensureIndex('catalogs', 'idx_catalogs_cat_status', 'category, status');
+    await ensureIndex('catalogs', 'idx_catalogs_created_at', 'created_at');
+    await ensureIndex('grounds', 'idx_grounds_active', 'is_active');
+    await ensureIndex('rules', 'idx_rules_type_order', 'type, display_order');
+    await ensureIndex('reviews', 'idx_reviews_pub_created', 'is_published, created_at');
+
+    console.log('[SEED] Seluruh 10 tabel dan explicit indexes berhasil diverifikasi/dibuat.');
 
     // --- SEED ADMIN DEFAULT ---
-    console.log('[SEED] Mengisi Akun Admin Default...');
+    console.log('[SEED] Mengisi Akun Admin Default (role: admin)...');
     const defaultAdminName = process.env.ADMIN_DEFAULT_NAME || 'Admin Bedengan';
     const defaultAdminEmail = process.env.ADMIN_DEFAULT_EMAIL || 'admin@bedengan.com';
     const defaultAdminPassword = process.env.ADMIN_DEFAULT_PASSWORD || 'admin_default_secret';
     const adminPasswordHash = await bcrypt.hash(defaultAdminPassword, 10);
     await conn.query(
-      `INSERT INTO admins (name, email, password_hash)
-       VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE name = VALUES(name), password_hash = VALUES(password_hash)`,
+      `INSERT INTO admins (name, email, password_hash, role)
+       VALUES (?, ?, ?, 'admin')
+       ON DUPLICATE KEY UPDATE name = VALUES(name), password_hash = VALUES(password_hash), role = 'admin'`,
       [defaultAdminName, defaultAdminEmail, adminPasswordHash]
     );
 

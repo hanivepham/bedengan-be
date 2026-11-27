@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import guideController from '../controllers/guideController';
-import authMiddleware from '../middlewares/authMiddleware';
+import authMiddleware, { authorizeRoles } from '../middlewares/authMiddleware';
 
 const router = Router();
 
@@ -10,12 +10,12 @@ router.get('/', guideController.getGuidesData);
 // Rules & Warnings (Protected)
 router.post('/rules', authMiddleware, guideController.createRule);
 router.put('/rules/:id', authMiddleware, guideController.updateRule);
-router.delete('/rules/:id', authMiddleware, guideController.deleteRule);
+router.delete('/rules/:id', authMiddleware, authorizeRoles('admin'), guideController.deleteRule);
 
 // Emergency Contacts (Protected)
 router.post('/contacts', authMiddleware, guideController.createContact);
 router.put('/contacts/:id', authMiddleware, guideController.updateContact);
-router.delete('/contacts/:id', authMiddleware, guideController.deleteContact);
+router.delete('/contacts/:id', authMiddleware, authorizeRoles('admin'), guideController.deleteContact);
 
 export default router;
 

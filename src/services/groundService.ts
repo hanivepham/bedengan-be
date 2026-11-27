@@ -16,6 +16,41 @@ export class GroundServiceError extends Error {
 }
 
 /**
+ * Helper: Parsing nilai is_active dengan dukungan fallback key `status` ('active' / 'inactive')
+ */
+const parseGroundActiveStatus = (
+  isActiveInput: boolean | number | string | undefined,
+  statusInput: string | undefined,
+  defaultValue: number
+): number => {
+  if (isActiveInput !== undefined) {
+    const normalized = String(isActiveInput).trim().toLowerCase();
+    if (
+      isActiveInput === false ||
+      isActiveInput === 0 ||
+      normalized === 'false' ||
+      normalized === '0' ||
+      normalized === 'inactive'
+    ) {
+      return 0;
+    }
+    return 1;
+  }
+
+  if (statusInput !== undefined) {
+    const normalizedStatus = String(statusInput).trim().toLowerCase();
+    if (normalizedStatus === 'inactive' || normalizedStatus === 'false' || normalizedStatus === '0') {
+      return 0;
+    }
+    if (normalizedStatus === 'active' || normalizedStatus === 'true' || normalizedStatus === '1') {
+      return 1;
+    }
+  }
+
+  return defaultValue;
+};
+
+/**
  * Helper: Format output ground item dengan URL Cloudinary/lokal dan specs objek
  */
 export const formatGroundItem = (req: Request | any, g: any): GroundEntity | null => {
@@ -77,6 +112,7 @@ export const groundService = {
       code,
       name,
       capacity_badge,
+      capacity,
       description,
       area_size,
       terrain_feature,
@@ -84,10 +120,14 @@ export const groundService = {
       toilet_distance,
       highlight_text,
       highlight_theme,
-      is_active
+      is_active,
+      status
     } = payload;
 
-    if (isEmpty(code) || isEmpty(name) || isEmpty(capacity_badge)) {
+    // Fallback FormData dari bedengan-adminnext: capacity -> capacity_badge
+    const resolvedCapacityBadge = capacity_badge !== undefined ? capacity_badge : capacity;
+
+    if (isEmpty(code) || isEmpty(name) || isEmpty(resolvedCapacityBadge)) {
       throw new GroundServiceError('Field code, name, dan capacity_badge wajib diisi!', 400);
     }
 
@@ -115,7 +155,7 @@ export const groundService = {
     const nameCheck = validateLength(name, 50, 'Nama ground');
     if (!nameCheck.isValid) throw new GroundServiceError(nameCheck.error || 'Nama ground terlalu panjang.', 400);
 
-    const capCheck = validateLength(capacity_badge, 100, 'Kapasitas badge');
+    const capCheck = validateLength(resolvedCapacityBadge, 100, 'Kapasitas badge');
     if (!capCheck.isValid) throw new GroundServiceError(capCheck.error || 'Kapasitas badge terlalu panjang.', 400);
 
     let imageUrl: string | null = null;
@@ -130,7 +170,7 @@ export const groundService = {
     const newGround = await GroundModel.create({
       code: cleanCode,
       name: String(name).trim(),
-      capacity_badge: String(capacity_badge).trim(),
+      capacity_badge: String(resolvedCapacityBadge).trim(),
       description: description || '',
       area_size: area_size || '',
       terrain_feature: terrain_feature || '',
@@ -139,7 +179,7 @@ export const groundService = {
       highlight_text: highlight_text || '',
       highlight_theme: theme,
       image_url: imageUrl,
-      is_active: is_active !== undefined ? (is_active === 'false' || is_active === false || is_active === 0 || is_active === '0' ? 0 : 1) : 1
+      is_active: parseGroundActiveStatus(is_active, status, 1)
     });
 
     if (cloudRes && newGround?.id) {
@@ -193,9 +233,13 @@ export const groundService = {
       if (!nameCheck.isValid) throw new GroundServiceError(nameCheck.error || 'Nama ground terlalu panjang.', 400);
     }
 
-    if (payload.capacity_badge !== undefined) {
-      if (isEmpty(payload.capacity_badge)) throw new GroundServiceError('Kapasitas badge tidak boleh kosong!', 400);
-      const capCheck = validateLength(payload.capacity_badge, 100, 'Kapasitas badge');
+    // Fallback FormData dari bedengan-adminnext: capacity -> capacity_badge
+    const incomingCapacityBadge =
+      payload.capacity_badge !== undefined ? payload.capacity_badge : payload.capacity;
+
+    if (incomingCapacityBadge !== undefined) {
+      if (isEmpty(incomingCapacityBadge)) throw new GroundServiceError('Kapasitas badge tidak boleh kosong!', 400);
+      const capCheck = validateLength(incomingCapacityBadge, 100, 'Kapasitas badge');
       if (!capCheck.isValid) throw new GroundServiceError(capCheck.error || 'Kapasitas badge terlalu panjang.', 400);
     }
 
@@ -219,15 +263,17 @@ export const groundService = {
       imageUrl = payload.image_url;
     }
 
-    let isActive = oldGround.is_active;
-    if (payload.is_active !== undefined) {
-      isActive = (payload.is_active === 'false' || payload.is_active === false || payload.is_active === 0 || payload.is_active === '0') ? 0 : 1;
-    }
+    // Fallback FormData dari bedengan-adminnext: status ('active'/'inactive') -> is_active (1/0)
+    const isActive = parseGroundActiveStatus(
+      payload.is_active,
+      payload.status,
+      oldGround.is_active ? 1 : 0
+    );
 
     const updatedGround = await GroundModel.update(id, {
       code: cleanCode,
       name: payload.name !== undefined ? String(payload.name).trim() : oldGround.name,
-      capacity_badge: payload.capacity_badge !== undefined ? String(payload.capacity_badge).trim() : oldGround.capacity_badge,
+      capacity_badge: incomingCapacityBadge !== undefined ? String(incomingCapacityBadge).trim() : oldGround.capacity_badge,
       description: payload.description !== undefined ? payload.description : oldGround.description,
       area_size: payload.area_size !== undefined ? payload.area_size : oldGround.area_size,
       terrain_feature: payload.terrain_feature !== undefined ? payload.terrain_feature : oldGround.terrain_feature,

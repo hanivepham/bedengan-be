@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import catalogController from '../controllers/catalogController';
-import authMiddleware from '../middlewares/authMiddleware';
+import authMiddleware, { authorizeRoles } from '../middlewares/authMiddleware';
 import { handleUploadFields } from '../middlewares/uploadMiddleware';
 
 const router = Router();
@@ -21,7 +21,7 @@ router.post('/apply', catalogUpload, catalogController.createCatalog);
 // Protected routes (Admin only)
 router.post('/', authMiddleware, catalogUpload, catalogController.createCatalog);
 router.put('/:id', authMiddleware, catalogUpload, catalogController.updateCatalog);
-router.delete('/:id', authMiddleware, catalogController.deleteCatalog);
+router.delete('/:id', authMiddleware, authorizeRoles('admin'), catalogController.deleteCatalog);
 
 export default router;
 

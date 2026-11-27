@@ -20,7 +20,16 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
       return errorResponse(res, 'Akses ditolak. Format token tidak valid.', 401);
     }
 
-    const jwtSecret = process.env.JWT_SECRET || 'secret';
+    const envSecret = process.env.JWT_SECRET;
+    if (process.env.NODE_ENV === 'production' && (!envSecret || !envSecret.trim())) {
+      return errorResponse(
+        res,
+        'Konfigurasi keamanan server tidak lengkap: JWT_SECRET wajib disetel pada mode produksi.',
+        500
+      );
+    }
+
+    const jwtSecret = envSecret && envSecret.trim() ? envSecret.trim() : 'secret';
     let decoded: any;
 
     try {
@@ -35,11 +44,38 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
       return errorResponse(res, 'Akun admin tidak ditemukan atau telah dinonaktifkan.', 401);
     }
 
-    req.admin = admin;
+    req.admin = {
+      ...admin,
+      role: admin.role || decoded.role || 'admin'
+    };
     next();
   } catch (error: any) {
     return errorResponse(res, 'Terjadi kesalahan pada verifikasi autentikasi.', 500, error.message);
   }
+};
+
+/**
+ * Middleware RBAC untuk membatasi akses berdasarkan peran (role) admin
+ */
+export const authorizeRoles = (...allowedRoles: string[]) => {
+  return (req: AuthRequest, res: Response, next: NextFunction) => {
+    if (!req.admin) {
+      return errorResponse(res, 'Akses ditolak. Pengguna belum terautentikasi.', 401);
+    }
+
+    const currentRole = String(req.admin.role || '').toLowerCase();
+    const normalizedAllowed = allowedRoles.map((r) => r.toLowerCase());
+
+    if (!normalizedAllowed.includes(currentRole)) {
+      return errorResponse(
+        res,
+        `Akses ditolak (Forbidden). Peran '${req.admin.role || 'unknown'}' tidak memiliki izin untuk aksi ini.`,
+        403
+      );
+    }
+
+    next();
+  };
 };
 
 export default authMiddleware;

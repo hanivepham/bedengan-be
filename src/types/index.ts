@@ -9,6 +9,11 @@ export interface AuthRequest extends Request {
 }
 
 /**
+ * Tipe Role Admin (RBAC)
+ */
+export type AdminRole = 'admin';
+
+/**
  * Entity: Admin
  */
 export interface AdminEntity {
@@ -16,7 +21,8 @@ export interface AdminEntity {
   name: string;
   email: string;
   password?: string;
-  role?: string;
+  password_hash?: string;
+  role: AdminRole | string;
   created_at?: string | Date;
   updated_at?: string | Date;
 }
@@ -73,7 +79,8 @@ export interface GroundEntity {
 export interface CreateGroundDTO {
   code: string;
   name: string;
-  capacity_badge: string;
+  capacity_badge?: string;
+  capacity?: string;
   description?: string;
   area_size?: string;
   terrain_feature?: string;
@@ -83,6 +90,7 @@ export interface CreateGroundDTO {
   highlight_theme?: string;
   image_url?: string | null;
   is_active?: boolean | number | string;
+  status?: string;
 }
 
 /**
@@ -92,6 +100,7 @@ export interface UpdateGroundDTO {
   code?: string;
   name?: string;
   capacity_badge?: string;
+  capacity?: string;
   description?: string;
   area_size?: string;
   terrain_feature?: string;
@@ -101,6 +110,7 @@ export interface UpdateGroundDTO {
   highlight_theme?: string;
   image_url?: string | null;
   is_active?: boolean | number | string;
+  status?: string;
 }
 
 /**
@@ -247,6 +257,66 @@ export interface CreateReviewDTO {
   rating: number | string;
   comment: string;
   visit_date?: string;
+}
+
+/**
+ * Entity & DTO: AI Chat Logs (Kategori 4 — Hasil Analisis AI)
+ */
+export interface AiChatLogEntity {
+  id: number;
+  session_id?: string | null;
+  sanitized_prompt: string;
+  ai_response: string;
+  detected_topic: string;
+  model_used?: string | null;
+  response_time_ms: number;
+  is_flagged_injection: number | boolean;
+  created_at?: string | Date;
+}
+
+export interface CreateAiChatLogDTO {
+  session_id?: string | null;
+  sanitized_prompt: string;
+  ai_response: string;
+  detected_topic?: string;
+  model_used?: string | null;
+  response_time_ms?: number;
+  is_flagged_injection?: number | boolean;
+}
+
+/**
+ * Entity & DTO: Audit Logs (Kategori 5 — Audit & Observability)
+ */
+export type AuditActorType = 'admin' | 'public' | 'system';
+
+export interface AuditLogEntity {
+  id: number;
+  admin_id?: number | null;
+  actor_type: AuditActorType;
+  action: string;
+  entity_type?: string | null;
+  entity_id?: string | null;
+  http_method: string;
+  endpoint: string;
+  status_code: number;
+  ip_address?: string | null;
+  latency_ms: number;
+  created_at?: string | Date;
+  admin_name?: string | null;
+  admin_role?: string | null;
+}
+
+export interface CreateAuditLogDTO {
+  admin_id?: number | null;
+  actor_type?: AuditActorType;
+  action: string;
+  entity_type?: string | null;
+  entity_id?: string | null;
+  http_method: string;
+  endpoint: string;
+  status_code: number;
+  ip_address?: string | null;
+  latency_ms?: number;
 }
 
 /**

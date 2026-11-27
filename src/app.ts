@@ -6,7 +6,8 @@ import path from 'path';
 
 dotenv.config();
 
-// Import rute-rute
+// Import middleware & rute-rute
+import auditMiddleware from './middlewares/auditMiddleware';
 import authRoutes from './routes/authRoutes';
 import groundRoutes from './routes/groundRoutes';
 import catalogRoutes from './routes/catalogRoutes';
@@ -37,6 +38,9 @@ app.use(
 // Body Parser
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Audit & Observability Middleware (non-blocking untuk POST/PUT/PATCH/DELETE)
+app.use(auditMiddleware);
 
 // Folder Statis untuk Uploads (Gambar Grounds, Catalogs, Maps)
 const uploadDir = process.env.UPLOAD_DIR || 'uploads';

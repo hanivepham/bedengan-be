@@ -15,6 +15,17 @@ export class AuthServiceError extends Error {
   }
 }
 
+const getJwtSecret = (): string => {
+  const secret = process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === 'production' && (!secret || !secret.trim())) {
+    throw new AuthServiceError(
+      'Konfigurasi keamanan server tidak lengkap: JWT_SECRET wajib disetel pada mode produksi.',
+      500
+    );
+  }
+  return secret && secret.trim() ? secret.trim() : 'secret';
+};
+
 export const authService = {
   /**
    * Autentikasi login admin dan generate JWT token
@@ -39,13 +50,15 @@ export const authService = {
       throw new AuthServiceError('Kredensial tidak valid. Password salah.', 401);
     }
 
-    const jwtSecret = process.env.JWT_SECRET || 'secret';
+    const adminRole = admin.role || 'admin';
+    const jwtSecret = getJwtSecret();
     const jwtExpiresIn = (process.env.JWT_EXPIRES_IN || '7d') as any;
     const token = jwt.sign(
       {
         id: admin.id,
         email: admin.email,
-        name: admin.name
+        name: admin.name,
+        role: adminRole
       },
       jwtSecret,
       { expiresIn: jwtExpiresIn }
@@ -56,7 +69,8 @@ export const authService = {
       admin: {
         id: admin.id,
         name: admin.name,
-        email: admin.email
+        email: admin.email,
+        role: adminRole
       }
     };
   },
@@ -74,6 +88,7 @@ export const authService = {
       id: admin.id,
       name: admin.name,
       email: admin.email,
+      role: admin.role || 'admin',
       created_at: admin.created_at
     };
   },
@@ -112,7 +127,8 @@ export const authService = {
       updatedEmail = emailVal.sanitized;
     }
 
-    let updatedPasswordHash = currentAdmin.password;
+    // Fix bug kritis: gunakan currentAdmin.password_hash agar tidak NULL saat update profil tanpa ganti password
+    let updatedPasswordHash = currentAdmin.password_hash || currentAdmin.password;
     if (newPassword) {
       if (!currentPassword) {
         throw new AuthServiceError('Password saat ini wajib diisi untuk mengubah password.', 400);
@@ -130,6 +146,7 @@ export const authService = {
 
     await AdminModel.updateProfile(adminId, {
       name: updatedName,
+      email: updatedEmail,
       passwordHash: updatedPasswordHash
     });
 
@@ -137,7 +154,8 @@ export const authService = {
     return {
       id: updatedAdmin.id,
       name: updatedAdmin.name,
-      email: updatedAdmin.email
+      email: updatedAdmin.email,
+      role: updatedAdmin.role || 'admin'
     };
   }
 };
