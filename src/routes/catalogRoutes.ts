@@ -2,6 +2,7 @@ import { Router } from 'express';
 import catalogController from '../controllers/catalogController';
 import authMiddleware, { authorizeRoles } from '../middlewares/authMiddleware';
 import { handleUploadFields } from '../middlewares/uploadMiddleware';
+import { publicSubmissionLimiter } from '../middlewares/rateLimitMiddleware';
 
 const router = Router();
 
@@ -15,8 +16,8 @@ const catalogUpload = handleUploadFields([
 router.get('/', catalogController.getAllCatalogs);
 router.get('/:id', catalogController.getCatalogDetail);
 
-// Pengajuan publik (opsional jika mitra warga mendaftar mandiri)
-router.post('/apply', catalogUpload, catalogController.createCatalog);
+// Pengajuan publik (dilindungi rate limiter anti spam)
+router.post('/apply', publicSubmissionLimiter, catalogUpload, catalogController.createCatalog);
 
 // Protected routes (Admin only)
 router.post('/', authMiddleware, catalogUpload, catalogController.createCatalog);
@@ -24,4 +25,3 @@ router.put('/:id', authMiddleware, catalogUpload, catalogController.updateCatalo
 router.delete('/:id', authMiddleware, authorizeRoles('admin'), catalogController.deleteCatalog);
 
 export default router;
-

@@ -30,6 +30,18 @@ export const homeController = {
     }
   },
 
+  // GET /api/home/analytics (Protected Admin)
+  getAnalytics: async (req: Request, res: Response, next?: NextFunction) => {
+    try {
+      const data = await homeService.getAnalytics();
+      return successResponse(res, 'Data analitik dashboard berhasil diambil.', data);
+    } catch (error: any) {
+      console.error('[Analytics Error]', error);
+      const statusCode = error.statusCode || 500;
+      return errorResponse(res, error.message || 'Gagal mengambil data analitik dashboard.', statusCode);
+    }
+  },
+
   // POST /api/home/reviews (Public/Admin)
   createReview: async (req: Request, res: Response, next?: NextFunction) => {
     try {

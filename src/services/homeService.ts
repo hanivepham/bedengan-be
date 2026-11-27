@@ -3,6 +3,8 @@ import ConfigModel from '../models/ConfigModel';
 import GroundModel from '../models/GroundModel';
 import CatalogModel from '../models/CatalogModel';
 import ReviewModel from '../models/ReviewModel';
+import AiLogModel from '../models/AiLogModel';
+import AuditLogModel from '../models/AuditLogModel';
 import { formatImageUrl } from '../utils/responseHelper';
 import { uploadToCloudinary } from '../utils/cloudinaryHelper';
 import { isEmpty, validateLength } from '../utils/validator';
@@ -85,6 +87,27 @@ export const homeService = {
       pending_count: pendingRows.length,
       pending_registrations: pendingRows,
       recent_activities: recentActivities
+    };
+  },
+
+  /**
+   * Mengambil data analitik siap-grafik untuk Dashboard Web Admin (AI, Rating Ulasan, & Audit Logs)
+   */
+  getAnalytics: async () => {
+    const [aiSummary, topicDistribution, reviewDistribution, recentAuditLogs] = await Promise.all([
+      AiLogModel.getSummaryStats(),
+      AiLogModel.getTopicDistribution(),
+      ReviewModel.getRatingDistribution(),
+      AuditLogModel.findRecent(20)
+    ]);
+
+    return {
+      ai_analytics: {
+        ...aiSummary,
+        topic_distribution: topicDistribution
+      },
+      review_distribution: reviewDistribution,
+      recent_audit_logs: recentAuditLogs
     };
   },
 

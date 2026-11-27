@@ -100,7 +100,7 @@ DB_PORT=3306
 DB_USER=root
 DB_PASSWORD=
 DB_NAME=db_bedengan
-JWT_SECRET=bedengan_xplore_secret_key_2026
+JWT_SECRET=<ISI_JWT_SECRET_AMAN>
 GEMINI_API_KEY=
 ```
 
@@ -167,7 +167,7 @@ Setiap field gambar (`image_url`, `overall_map_url`, `evacuation_map_url`) otoma
   ```json
   {
     "email": "admin@bedengan.com",
-    "password": "password123"
+    "password": "<PASSWORD_ADMIN_DARI_ENV>"
   }
   ```
 - **Respons (200 OK)**:
@@ -419,8 +419,8 @@ npm run start
 ## 🔐 Akun Default & Catatan Keamanan
 
 - **Email Admin**: `admin@bedengan.com`
-- **Password Default**: `password123`
-- **Secret Key JWT**: `bedengan_xplore_secret_key_2026`
+- **Password Default**: `<PASSWORD_ADMIN_DARI_ENV>`
+- **Secret Key JWT**: `<ISI_JWT_SECRET_AMAN>`
 - **Keamanan Gambar**: Header `Cross-Origin-Resource-Policy: false` diaktifkan pada Helmet Express agar aplikasi frontend Next.js (`localhost:3000`) dan aplikasi Flutter Mobile dapat memuat seluruh file foto di `/uploads/...` tanpa kendala kebijakan CORS.
 
 ---
