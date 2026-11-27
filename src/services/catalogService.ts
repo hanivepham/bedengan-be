@@ -1,7 +1,8 @@
 import { Request } from 'express';
 import CatalogModel from '../models/CatalogModel';
+import CloudImageModel from '../models/CloudImageModel';
 import { formatImageUrl } from '../utils/responseHelper';
-import { uploadToCloudinary } from '../utils/cloudinaryHelper';
+import { uploadToCloudinary, deleteFromCloudinary, CloudinaryUploadResult } from '../utils/cloudinaryHelper';
 import {
   isEmpty,
   validatePhone,
@@ -18,6 +19,15 @@ export class CatalogServiceError extends Error {
     this.statusCode = statusCode;
   }
 }
+
+/**
+ * Helper: Ekstrak Cloudinary public_id dari URL Cloudinary
+ */
+const extractCloudinaryPublicId = (url?: string | null): string | null => {
+  if (!url || typeof url !== 'string' || !url.includes('res.cloudinary.com')) return null;
+  const match = url.match(/\/upload\/(?:v\d+\/)?(.+)\.[a-zA-Z0-9]+(?:\?.*)?$/);
+  return match ? match[1] : null;
+};
 
 /**
  * Helper: Parse data tags dari database menjadi Array string[]
@@ -230,9 +240,11 @@ export const catalogService = {
     }
 
     let imageUrl: string | null = null;
-    const bannerFile = file?.image ? file.image[0] : (Array.isArray(file) ? file[0] : file);
+    let bannerCloudRes: CloudinaryUploadResult | null = null;
+    const bannerFile = file?.image?.[0] || (Array.isArray(file) ? file[0] : (file?.buffer ? file : undefined));
     if (bannerFile) {
-      imageUrl = `/uploads/catalogs/${bannerFile.filename}`;
+      bannerCloudRes = await uploadToCloudinary(bannerFile.buffer, 'bedengan/catalogs');
+      imageUrl = bannerCloudRes.secure_url;
     } else if (req.body?.image_url && typeof req.body.image_url === 'string') {
       imageUrl = req.body.image_url;
     } else if (req.body?.image && typeof req.body.image === 'string' && !req.body.image.startsWith('blob:')) {
@@ -269,7 +281,7 @@ export const catalogService = {
           try {
             // Upload ke Cloudinary folder bedengan/catalogs/items
             const cloudRes = await uploadToCloudinary(
-              matchedFile.buffer || matchedFile.path,
+              matchedFile.buffer,
               'bedengan/catalogs/items'
             );
             itemImgUrl = cloudRes.secure_url;
@@ -318,6 +330,17 @@ export const catalogService = {
       tags: tagsToSave,
       items: processedItems
     });
+
+    if (bannerCloudRes && newItem?.id) {
+      await CloudImageModel.create({
+        file_key: bannerCloudRes.public_id,
+        file_url: bannerCloudRes.secure_url,
+        catalog_id: newItem.id,
+        uploader_id: req.admin?.id || null,
+        file_size: bannerCloudRes.bytes || bannerFile?.size || null,
+        mime_type: bannerFile?.mimetype || null
+      });
+    }
 
     return formatCatalogItem(req, newItem);
   },
@@ -388,9 +411,22 @@ export const catalogService = {
     }
 
     let imageUrl = oldItem.image_url;
-    const bannerFile = file?.image ? file.image[0] : (Array.isArray(file) ? file[0] : file);
+    let bannerCloudRes: CloudinaryUploadResult | null = null;
+    const bannerFile = file?.image?.[0] || (Array.isArray(file) ? file[0] : (file?.buffer ? file : undefined));
     if (bannerFile) {
-      imageUrl = `/uploads/catalogs/${bannerFile.filename}`;
+      // Hapus aset Cloudinary lama dan record di cloud_images
+      const oldImages = await CloudImageModel.getByCatalogId(id);
+      for (const img of oldImages) {
+        if (img.file_key) {
+          await deleteFromCloudinary(img.file_key).catch((err) =>
+            console.error('[Cloudinary Delete Catalog Banner Error]', err)
+          );
+        }
+      }
+      await CloudImageModel.deleteByCatalogId(id);
+
+      bannerCloudRes = await uploadToCloudinary(bannerFile.buffer, 'bedengan/catalogs');
+      imageUrl = bannerCloudRes.secure_url;
     } else if (req.body?.image_url && typeof req.body.image_url === 'string') {
       imageUrl = req.body.image_url;
     } else if (req.body?.image && typeof req.body.image === 'string' && !req.body.image.startsWith('blob:')) {
@@ -426,7 +462,7 @@ export const catalogService = {
         if (matchedFile) {
           try {
             const cloudRes = await uploadToCloudinary(
-              matchedFile.buffer || matchedFile.path,
+              matchedFile.buffer,
               'bedengan/catalogs/items'
             );
             itemImgUrl = cloudRes.secure_url;
@@ -486,6 +522,39 @@ export const catalogService = {
       items: processedItems
     });
 
+    if (bannerCloudRes) {
+      await CloudImageModel.create({
+        file_key: bannerCloudRes.public_id,
+        file_url: bannerCloudRes.secure_url,
+        catalog_id: id,
+        uploader_id: req.admin?.id || null,
+        file_size: bannerCloudRes.bytes || bannerFile?.size || null,
+        mime_type: bannerFile?.mimetype || null
+      });
+    }
+
+    // Jika ada item_images lama yang diganti atau dihapus, bersihkan di Cloudinary
+    if (Array.isArray(rawItemsInput) && oldItem.items) {
+      try {
+        const oldItemsArr = typeof oldItem.items === 'string' ? JSON.parse(oldItem.items) : oldItem.items;
+        if (Array.isArray(oldItemsArr) && processedItems) {
+          const newUrls = new Set(processedItems.map((it) => it.image_url).filter(Boolean));
+          for (const oldIt of oldItemsArr) {
+            if (oldIt?.image_url && !newUrls.has(oldIt.image_url)) {
+              const oldPublicId = extractCloudinaryPublicId(oldIt.image_url);
+              if (oldPublicId) {
+                await deleteFromCloudinary(oldPublicId).catch((err) =>
+                  console.error('[Cloudinary Delete Old Item Image Error]', err)
+                );
+              }
+            }
+          }
+        }
+      } catch {
+        // Abaikan jika gagal parse oldItem.items
+      }
+    }
+
     return formatCatalogItem(req, updated);
   },
 
@@ -496,6 +565,36 @@ export const catalogService = {
     const existing = await CatalogModel.findById(id);
     if (!existing) {
       throw new CatalogServiceError('Item katalog tidak ditemukan.', 404);
+    }
+
+    // Hapus aset banner di Cloudinary & record di cloud_images
+    const oldImages = await CloudImageModel.getByCatalogId(id);
+    for (const img of oldImages) {
+      if (img.file_key) {
+        await deleteFromCloudinary(img.file_key).catch((err) =>
+          console.error('[Cloudinary Delete Catalog Banner Error]', err)
+        );
+      }
+    }
+    await CloudImageModel.deleteByCatalogId(id);
+
+    // Hapus aset item_images di Cloudinary jika ada
+    if (existing.items) {
+      try {
+        const itemsArr = typeof existing.items === 'string' ? JSON.parse(existing.items) : existing.items;
+        if (Array.isArray(itemsArr)) {
+          for (const it of itemsArr) {
+            const publicId = extractCloudinaryPublicId(it?.image_url);
+            if (publicId) {
+              await deleteFromCloudinary(publicId).catch((err) =>
+                console.error('[Cloudinary Delete Catalog Item Error]', err)
+              );
+            }
+          }
+        }
+      } catch {
+        // Abaikan jika gagal parse items
+      }
     }
 
     await CatalogModel.delete(id);

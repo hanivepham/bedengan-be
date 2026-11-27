@@ -1,7 +1,9 @@
 import { Request } from 'express';
 import GroundModel from '../models/GroundModel';
 import ConfigModel from '../models/ConfigModel';
+import CloudImageModel from '../models/CloudImageModel';
 import { formatImageUrl } from '../utils/responseHelper';
+import { uploadToCloudinary, deleteFromCloudinary, CloudinaryUploadResult } from '../utils/cloudinaryHelper';
 import { isEmpty, validateEnum, validateLength } from '../utils/validator';
 import { CreateGroundDTO, UpdateGroundDTO, GroundEntity } from '../types';
 
@@ -117,8 +119,10 @@ export const groundService = {
     if (!capCheck.isValid) throw new GroundServiceError(capCheck.error || 'Kapasitas badge terlalu panjang.', 400);
 
     let imageUrl: string | null = null;
+    let cloudRes: CloudinaryUploadResult | null = null;
     if (file) {
-      imageUrl = `/uploads/grounds/${file.filename}`;
+      cloudRes = await uploadToCloudinary(file.buffer, 'bedengan/grounds');
+      imageUrl = cloudRes.secure_url;
     } else if (payload.image_url && typeof payload.image_url === 'string') {
       imageUrl = payload.image_url;
     }
@@ -137,6 +141,17 @@ export const groundService = {
       image_url: imageUrl,
       is_active: is_active !== undefined ? (is_active === 'false' || is_active === false || is_active === 0 || is_active === '0' ? 0 : 1) : 1
     });
+
+    if (cloudRes && newGround?.id) {
+      await CloudImageModel.create({
+        file_key: cloudRes.public_id,
+        file_url: cloudRes.secure_url,
+        ground_id: newGround.id,
+        uploader_id: req.admin?.id || null,
+        file_size: cloudRes.bytes || file?.size || null,
+        mime_type: file?.mimetype || null
+      });
+    }
 
     return formatGroundItem(req, newGround);
   },
@@ -185,8 +200,21 @@ export const groundService = {
     }
 
     let imageUrl = oldGround.image_url;
+    let cloudRes: CloudinaryUploadResult | null = null;
     if (file) {
-      imageUrl = `/uploads/grounds/${file.filename}`;
+      // Hapus aset Cloudinary lama dan record di cloud_images
+      const oldImages = await CloudImageModel.getByGroundId(id);
+      for (const img of oldImages) {
+        if (img.file_key) {
+          await deleteFromCloudinary(img.file_key).catch((err) =>
+            console.error('[Cloudinary Delete Ground Error]', err)
+          );
+        }
+      }
+      await CloudImageModel.deleteByGroundId(id);
+
+      cloudRes = await uploadToCloudinary(file.buffer, 'bedengan/grounds');
+      imageUrl = cloudRes.secure_url;
     } else if (payload.image_url !== undefined) {
       imageUrl = payload.image_url;
     }
@@ -211,6 +239,17 @@ export const groundService = {
       is_active: isActive
     });
 
+    if (cloudRes) {
+      await CloudImageModel.create({
+        file_key: cloudRes.public_id,
+        file_url: cloudRes.secure_url,
+        ground_id: id,
+        uploader_id: req.admin?.id || null,
+        file_size: cloudRes.bytes || file?.size || null,
+        mime_type: file?.mimetype || null
+      });
+    }
+
     return formatGroundItem(req, updatedGround);
   },
 
@@ -222,6 +261,16 @@ export const groundService = {
     if (!oldGround) {
       throw new GroundServiceError('Ground tidak ditemukan.', 404);
     }
+
+    const oldImages = await CloudImageModel.getByGroundId(id);
+    for (const img of oldImages) {
+      if (img.file_key) {
+        await deleteFromCloudinary(img.file_key).catch((err) =>
+          console.error('[Cloudinary Delete Ground Error]', err)
+        );
+      }
+    }
+    await CloudImageModel.deleteByGroundId(id);
 
     await GroundModel.delete(id);
     return oldGround;

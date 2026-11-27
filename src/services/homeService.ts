@@ -4,6 +4,7 @@ import GroundModel from '../models/GroundModel';
 import CatalogModel from '../models/CatalogModel';
 import ReviewModel from '../models/ReviewModel';
 import { formatImageUrl } from '../utils/responseHelper';
+import { uploadToCloudinary } from '../utils/cloudinaryHelper';
 import { isEmpty, validateLength } from '../utils/validator';
 import { CreateReviewDTO } from '../types';
 
@@ -156,15 +157,15 @@ export const homeService = {
       throw new HomeServiceError('File gambar peta wajib diunggah!', 400);
     }
 
-    const relativePath = `/uploads/maps/${file.filename}`;
+    const cloudRes = await uploadToCloudinary(file.buffer, 'bedengan/maps');
     const configKey = mapType === 'evacuation' ? 'evacuation_map_url' : 'overall_ground_map_url';
 
-    await ConfigModel.upsert(configKey, relativePath);
+    await ConfigModel.upsert(configKey, cloudRes.secure_url);
 
     return {
       config_key: configKey,
-      relative_path: relativePath,
-      full_url: formatImageUrl(req, relativePath)
+      relative_path: cloudRes.secure_url,
+      full_url: cloudRes.secure_url
     };
   }
 };
