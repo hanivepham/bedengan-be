@@ -42,17 +42,6 @@ export const homeController = {
     }
   },
 
-  // POST /api/home/reviews (Public/Admin)
-  createReview: async (req: Request, res: Response, next?: NextFunction) => {
-    try {
-      const newReview = await homeService.createReview(req.body);
-      return successResponse(res, 'Terima kasih! Ulasan Anda berhasil dikirimkan.', newReview, 201);
-    } catch (error: any) {
-      const statusCode = error.statusCode || 500;
-      return errorResponse(res, error.message || 'Gagal menambahkan ulasan.', statusCode);
-    }
-  },
-
   // DELETE /api/home/reviews/:id (Protected)
   deleteReview: async (req: Request, res: Response, next?: NextFunction) => {
     try {

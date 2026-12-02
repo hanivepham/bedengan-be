@@ -2,14 +2,12 @@ import { Router } from 'express';
 import homeController from '../controllers/homeController';
 import authMiddleware, { authorizeRoles } from '../middlewares/authMiddleware';
 import { handleUpload } from '../middlewares/uploadMiddleware';
-import { publicSubmissionLimiter } from '../middlewares/rateLimitMiddleware';
 
 const router = Router();
 
 // Public routes
 router.get('/', homeController.getHomeData);
 router.get('/configs', homeController.getConfigs);
-router.post('/reviews', publicSubmissionLimiter, homeController.createReview);
 
 // Protected routes (Admin only)
 router.get('/dashboard', authMiddleware, homeController.getDashboardStats);

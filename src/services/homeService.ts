@@ -7,8 +7,6 @@ import AiLogModel from '../models/AiLogModel';
 import AuditLogModel from '../models/AuditLogModel';
 import { formatImageUrl } from '../utils/responseHelper';
 import { uploadToCloudinary } from '../utils/cloudinaryHelper';
-import { isEmpty, validateLength } from '../utils/validator';
-import { CreateReviewDTO } from '../types';
 
 export class HomeServiceError extends Error {
   statusCode: number;
@@ -175,32 +173,6 @@ export const homeService = {
       google_maps: parseGoogleMapsAnalytics(gmapsConfigs),
       recent_audit_logs: recentAuditLogs
     };
-  },
-
-  /**
-   * Menambahkan ulasan pengunjung baru
-   */
-  createReview: async (payload: CreateReviewDTO) => {
-    const { visitor_name, rating, comment, visit_date } = payload;
-
-    if (isEmpty(visitor_name) || isEmpty(rating) || isEmpty(comment)) {
-      throw new HomeServiceError('Nama pengunjung, rating (1-5), dan komentar wajib diisi!', 400);
-    }
-
-    const nameCheck = validateLength(visitor_name, 100, 'Nama pengunjung');
-    if (!nameCheck.isValid) throw new HomeServiceError(nameCheck.error || 'Nama pengunjung terlalu panjang.', 400);
-
-    const parsedRating = parseInt(rating as string, 10);
-    if (isNaN(parsedRating) || parsedRating < 1 || parsedRating > 5) {
-      throw new HomeServiceError('Rating harus berupa angka 1 sampai 5.', 400);
-    }
-
-    return ReviewModel.create({
-      visitor_name: String(visitor_name).trim(),
-      rating: parsedRating,
-      comment: String(comment).trim(),
-      visit_date: visit_date || 'Hari ini'
-    });
   },
 
   /**
