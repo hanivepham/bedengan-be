@@ -514,11 +514,11 @@ const runSeed = async () => {
       ['contact_admin_email', 'info@bedengan.com'],
       ['camping_fee', 'Rp 25.000 / orang / malam'],
       ['park_fee', 'Motor: Rp 5.000 | Mobil: Rp 10.000'],
-      ['location_lat', '-7.934821'],
-      ['location_lng', '112.531205'],
+      ['location_lat', '-7.9396234'],
+      ['location_lng', '112.5310838'],
       ['gmaps_rating', '4.6'],
-      ['gmaps_total_reviews', '3420'],
-      ['gmaps_place_url', 'https://www.google.com/maps/search/?api=1&query=-7.934821,112.531205']
+      ['gmaps_total_reviews', '6800'],
+      ['gmaps_place_url', 'https://www.google.com/maps/place/Bumi+Perkemahan+Bedengan,+Selorejo/@-7.9396234,112.5285089,17z/data=!3m1!4b1!4m9!3m8!1s0x2e7883de82b88e3b:0xef56b8f39f00d6e0!5m2!4m1!1i2!8m2!3d-7.9396234!4d112.5310838!16s%2Fg%2F11b6xgzj_2']
     ];
 
     for (const [key, value] of siteConfigs) {

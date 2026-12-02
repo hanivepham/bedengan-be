@@ -20,8 +20,9 @@ export class HomeServiceError extends Error {
 
 const DEFAULT_GMAPS_CONFIG = {
   gmaps_rating: '4.6',
-  gmaps_total_reviews: '3420',
-  gmaps_place_url: 'https://www.google.com/maps/search/?api=1&query=-7.934821,112.531205'
+  gmaps_total_reviews: '6800',
+  gmaps_place_url:
+    'https://www.google.com/maps/place/Bumi+Perkemahan+Bedengan,+Selorejo/@-7.9396234,112.5285089,17z/data=!3m1!4b1!4m9!3m8!1s0x2e7883de82b88e3b:0xef56b8f39f00d6e0!5m2!4m1!1i2!8m2!3d-7.9396234!4d112.5310838!16s%2Fg%2F11b6xgzj_2'
 };
 
 /**
@@ -68,7 +69,7 @@ const parseGoogleMapsAnalytics = (rawConfigs: Record<string, any>) => {
 
   const rawTotal = rawConfigs?.gmaps_total_reviews;
   const parsedTotal = parseInt(String(rawTotal ?? ''), 10);
-  const total_reviews = Number.isFinite(parsedTotal) && parsedTotal >= 0 ? parsedTotal : 3420;
+  const total_reviews = Number.isFinite(parsedTotal) && parsedTotal >= 0 ? parsedTotal : 6800;
 
   const rawUrl = rawConfigs?.gmaps_place_url ? String(rawConfigs.gmaps_place_url).trim() : '';
   const place_url = rawUrl || DEFAULT_GMAPS_CONFIG.gmaps_place_url;
@@ -110,8 +111,8 @@ export const homeService = {
     return {
       about_bedengan: configs.about_bedengan || 'Bumi Perkemahan Bedengan, Dau, Kabupaten Malang.',
       location: {
-        latitude: parseFloat(configs.location_lat || '-7.934821'),
-        longitude: parseFloat(configs.location_lng || '112.531205'),
+        latitude: parseFloat(configs.location_lat || '-7.9396234'),
+        longitude: parseFloat(configs.location_lng || '112.5310838'),
         address: 'Jl. Raya Selorejo, Dusun Selokerto, Selorejo, Kec. Dau, Kabupaten Malang, Jawa Timur 65151'
       },
       fees: {
