@@ -515,7 +515,10 @@ const runSeed = async () => {
       ['camping_fee', 'Rp 25.000 / orang / malam'],
       ['park_fee', 'Motor: Rp 5.000 | Mobil: Rp 10.000'],
       ['location_lat', '-7.934821'],
-      ['location_lng', '112.531205']
+      ['location_lng', '112.531205'],
+      ['gmaps_rating', '4.6'],
+      ['gmaps_total_reviews', '3420'],
+      ['gmaps_place_url', 'https://www.google.com/maps/search/?api=1&query=-7.934821,112.531205']
     ];
 
     for (const [key, value] of siteConfigs) {

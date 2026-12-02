@@ -13,6 +13,7 @@ import groundRoutes from './routes/groundRoutes';
 import catalogRoutes from './routes/catalogRoutes';
 import guideRoutes from './routes/guideRoutes';
 import homeRoutes from './routes/homeRoutes';
+import configRoutes from './routes/configRoutes';
 import aiRoutes from './routes/aiRoutes';
 
 const app = express();
@@ -58,6 +59,7 @@ app.get('/', (req: Request, res: Response) => {
       catalogs: '/api/catalogs',
       guides: '/api/guides',
       home: '/api/home',
+      configs: '/api/configs',
       chat: '/api/chat',
       ai: '/api/ai/chat'
     }
@@ -80,6 +82,7 @@ app.use('/rentals', (req: Request | any, res: Response, next: NextFunction) => {
 });
 app.use('/api/guides', guideRoutes);
 app.use('/api/home', homeRoutes);
+app.use('/api/configs', configRoutes);
 app.use('/api/chat', aiRoutes);
 app.use('/api/ai', aiRoutes);
 

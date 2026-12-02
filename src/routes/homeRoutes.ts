@@ -8,6 +8,7 @@ const router = Router();
 
 // Public routes
 router.get('/', homeController.getHomeData);
+router.get('/configs', homeController.getConfigs);
 router.post('/reviews', publicSubmissionLimiter, homeController.createReview);
 
 // Protected routes (Admin only)
@@ -15,6 +16,7 @@ router.get('/dashboard', authMiddleware, homeController.getDashboardStats);
 router.get('/analytics', authMiddleware, authorizeRoles('admin'), homeController.getAnalytics);
 router.delete('/reviews/:id', authMiddleware, authorizeRoles('admin'), homeController.deleteReview);
 router.put('/configs', authMiddleware, authorizeRoles('admin'), homeController.updateConfigs);
+router.patch('/configs', authMiddleware, authorizeRoles('admin'), homeController.updateConfigs);
 router.post('/configs/upload-map', authMiddleware, handleUpload('map_image'), homeController.uploadMapImage);
 
 export default router;

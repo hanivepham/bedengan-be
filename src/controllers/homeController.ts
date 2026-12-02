@@ -65,7 +65,19 @@ export const homeController = {
     }
   },
 
-  // PUT /api/home/configs (Protected)
+  // GET /api/configs & GET /api/home/configs (Public)
+  getConfigs: async (req: Request, res: Response, next?: NextFunction) => {
+    try {
+      const configs = await homeService.getConfigs(req);
+      return successResponse(res, 'Konfigurasi situs berhasil diambil.', configs);
+    } catch (error: any) {
+      console.error('[Config Error]', error);
+      const statusCode = error.statusCode || 500;
+      return errorResponse(res, error.message || 'Gagal mengambil konfigurasi situs.', statusCode);
+    }
+  },
+
+  // PUT & PATCH /api/configs & /api/home/configs (Protected)
   updateConfigs: async (req: Request, res: Response, next?: NextFunction) => {
     try {
       const formattedConfigs = await homeService.updateConfigs(req, req.body);
