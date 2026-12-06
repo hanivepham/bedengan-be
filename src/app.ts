@@ -8,6 +8,8 @@ dotenv.config();
 
 // Import middleware & rute-rute
 import auditMiddleware from './middlewares/auditMiddleware';
+import authMiddleware, { authorizeRoles } from './middlewares/authMiddleware';
+import catalogController from './controllers/catalogController';
 import authRoutes from './routes/authRoutes';
 import groundRoutes from './routes/groundRoutes';
 import catalogRoutes from './routes/catalogRoutes';
@@ -72,6 +74,12 @@ app.use('/api/grounds', groundRoutes);
 app.use('/grounds', groundRoutes);
 app.use('/api/catalogs', catalogRoutes);
 app.use('/catalogs', catalogRoutes);
+app.delete(
+  '/api/registrations/:id',
+  authMiddleware,
+  authorizeRoles('admin'),
+  catalogController.deleteRegistration
+);
 app.use('/api/rentals', (req: Request | any, res: Response, next: NextFunction) => {
   req.query.category = 'rental';
   return catalogRoutes(req, res, next);

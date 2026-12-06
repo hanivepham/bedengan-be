@@ -127,6 +127,18 @@ export const CatalogModel = {
     return result.affectedRows > 0;
   },
 
+  /**
+   * Menghapus record pendaftaran mitra/usaha saja (hanya status non-approved: pending / rejected)
+   * Double-guard di level SQL agar mitra aktif (approved) tidak pernah terhapus
+   */
+  deleteRegistration: async (id: number | string) => {
+    const [result]: any = await pool.query(
+      "DELETE FROM catalogs WHERE id = ? AND LOWER(status) != 'approved'",
+      [id]
+    );
+    return result.affectedRows > 0;
+  },
+
   countByCategoryAndStatus: async (category: string, status: string = 'approved') => {
     const [rows]: any = await pool.query(
       'SELECT COUNT(*) as count FROM catalogs WHERE category = ? AND status = ?',

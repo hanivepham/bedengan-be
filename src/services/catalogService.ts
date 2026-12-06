@@ -559,7 +559,7 @@ export const catalogService = {
   },
 
   /**
-   * Menghapus katalog
+   * Menghapus katalog (termasuk mitra aktif — khusus menu manajemen katalog)
    */
   deleteCatalog: async (id: number | string) => {
     const existing = await CatalogModel.findById(id);
@@ -567,38 +567,77 @@ export const catalogService = {
       throw new CatalogServiceError('Item katalog tidak ditemukan.', 404);
     }
 
-    // Hapus aset banner di Cloudinary & record di cloud_images
-    const oldImages = await CloudImageModel.getByCatalogId(id);
-    for (const img of oldImages) {
-      if (img.file_key) {
-        await deleteFromCloudinary(img.file_key).catch((err) =>
-          console.error('[Cloudinary Delete Catalog Banner Error]', err)
-        );
-      }
-    }
-    await CloudImageModel.deleteByCatalogId(id);
-
-    // Hapus aset item_images di Cloudinary jika ada
-    if (existing.items) {
-      try {
-        const itemsArr = typeof existing.items === 'string' ? JSON.parse(existing.items) : existing.items;
-        if (Array.isArray(itemsArr)) {
-          for (const it of itemsArr) {
-            const publicId = extractCloudinaryPublicId(it?.image_url);
-            if (publicId) {
-              await deleteFromCloudinary(publicId).catch((err) =>
-                console.error('[Cloudinary Delete Catalog Item Error]', err)
-              );
-            }
-          }
-        }
-      } catch {
-        // Abaikan jika gagal parse items
-      }
-    }
+    await cleanupCatalogAttachments(id, existing);
 
     await CatalogModel.delete(id);
     return existing;
+  },
+
+  /**
+   * Menghapus satu data pendaftaran mitra/usaha berdasarkan ID (hanya status pending / rejected)
+   * Menolak keras jika data sudah berstatus 'approved' agar mitra aktif di katalog tidak terhapus
+   */
+  deleteRegistration: async (id: number | string) => {
+    const existing = await CatalogModel.findById(id);
+    if (!existing) {
+      throw new CatalogServiceError('Data pendaftaran mitra/usaha tidak ditemukan.', 404);
+    }
+
+    const currentStatus = String(existing.status || '').trim().toLowerCase();
+    if (currentStatus === 'approved') {
+      throw new CatalogServiceError(
+        'Data pendaftaran ini sudah disetujui (approved) dan menjadi mitra aktif di katalog sehingga tidak dapat dihapus melalui endpoint pendaftaran.',
+        409
+      );
+    }
+
+    // Hapus file lampiran (banner & item_images) di Cloudinary & record cloud_images terkait pendaftaran ini
+    await cleanupCatalogAttachments(id, existing);
+
+    const deleted = await CatalogModel.deleteRegistration(id);
+    if (!deleted) {
+      throw new CatalogServiceError(
+        'Gagal menghapus data pendaftaran. Pastikan data bukan mitra aktif yang sudah disetujui.',
+        409
+      );
+    }
+
+    return existing;
+  }
+};
+
+/**
+ * Helper internal: Menghapus lampiran gambar banner & item_images di Cloudinary dan record cloud_images
+ */
+const cleanupCatalogAttachments = async (id: number | string, existing: any) => {
+  // Hapus aset banner di Cloudinary & record di cloud_images
+  const oldImages = await CloudImageModel.getByCatalogId(id);
+  for (const img of oldImages) {
+    if (img.file_key) {
+      await deleteFromCloudinary(img.file_key).catch((err) =>
+        console.error('[Cloudinary Delete Catalog Banner Error]', err)
+      );
+    }
+  }
+  await CloudImageModel.deleteByCatalogId(id);
+
+  // Hapus aset item_images di Cloudinary jika ada
+  if (existing.items) {
+    try {
+      const itemsArr = typeof existing.items === 'string' ? JSON.parse(existing.items) : existing.items;
+      if (Array.isArray(itemsArr)) {
+        for (const it of itemsArr) {
+          const publicId = extractCloudinaryPublicId(it?.image_url);
+          if (publicId) {
+            await deleteFromCloudinary(publicId).catch((err) =>
+              console.error('[Cloudinary Delete Catalog Item Error]', err)
+            );
+          }
+        }
+      }
+    } catch {
+      // Abaikan jika gagal parse items
+    }
   }
 };
 

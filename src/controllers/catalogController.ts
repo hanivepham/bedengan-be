@@ -84,6 +84,22 @@ export const catalogController = {
       const statusCode = error.statusCode || 500;
       return errorResponse(res, error.message || 'Gagal menghapus katalog.', statusCode);
     }
+  },
+
+  // DELETE /api/catalogs/registrations/:id & /api/catalogs/apply/:id & /api/registrations/:id (Protected Admin)
+  deleteRegistration: async (req: Request, res: Response, next?: NextFunction) => {
+    try {
+      const id = req.params.id as string;
+      const existing = await catalogService.deleteRegistration(id);
+      return successResponse(res, `Data pendaftaran '${existing.name}' berhasil dihapus.`, {
+        id: existing.id,
+        name: existing.name,
+        status: existing.status
+      });
+    } catch (error: any) {
+      const statusCode = error.statusCode || 500;
+      return errorResponse(res, error.message || 'Gagal menghapus data pendaftaran.', statusCode);
+    }
   }
 };
 

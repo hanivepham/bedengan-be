@@ -22,6 +22,18 @@ router.post('/apply', publicSubmissionLimiter, catalogUpload, catalogController.
 // Protected routes (Admin only)
 router.post('/', authMiddleware, catalogUpload, catalogController.createCatalog);
 router.put('/:id', authMiddleware, catalogUpload, catalogController.updateCatalog);
+router.delete(
+  '/registrations/:id',
+  authMiddleware,
+  authorizeRoles('admin'),
+  catalogController.deleteRegistration
+);
+router.delete(
+  '/apply/:id',
+  authMiddleware,
+  authorizeRoles('admin'),
+  catalogController.deleteRegistration
+);
 router.delete('/:id', authMiddleware, authorizeRoles('admin'), catalogController.deleteCatalog);
 
 export default router;
