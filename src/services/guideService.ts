@@ -33,7 +33,10 @@ export const guideService = {
     const emergencyContacts = await GuideModel.findAllContacts();
 
     return {
-      evacuation_map_url: formatImageUrl(req, configs.evacuation_map_url || '/uploads/maps/evacuation_map.png'),
+      evacuation_map_url: formatImageUrl(
+        req,
+        configs.evacuation_map_url || process.env.DEFAULT_EVACUATION_MAP_URL || null
+      ),
       etiquette_summary: {
         title: configs.etiquette_title || 'Etika Berkemah di Bedengan',
         description: configs.etiquette_description || 'Jaga kelestarian alam dan hormati sesama penikmat alam.'

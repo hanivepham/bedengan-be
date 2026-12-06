@@ -2,7 +2,12 @@ import { Request } from 'express';
 import CatalogModel from '../models/CatalogModel';
 import CloudImageModel from '../models/CloudImageModel';
 import { formatImageUrl } from '../utils/responseHelper';
-import { uploadToCloudinary, deleteFromCloudinary, CloudinaryUploadResult } from '../utils/cloudinaryHelper';
+import {
+  uploadToCloudinary,
+  deleteFromCloudinary,
+  extractCloudinaryPublicId,
+  CloudinaryUploadResult
+} from '../utils/cloudinaryHelper';
 import {
   isEmpty,
   validatePhone,
@@ -19,15 +24,6 @@ export class CatalogServiceError extends Error {
     this.statusCode = statusCode;
   }
 }
-
-/**
- * Helper: Ekstrak Cloudinary public_id dari URL Cloudinary
- */
-const extractCloudinaryPublicId = (url?: string | null): string | null => {
-  if (!url || typeof url !== 'string' || !url.includes('res.cloudinary.com')) return null;
-  const match = url.match(/\/upload\/(?:v\d+\/)?(.+)\.[a-zA-Z0-9]+(?:\?.*)?$/);
-  return match ? match[1] : null;
-};
 
 /**
  * Helper: Parse data tags dari database menjadi Array string[]
@@ -241,10 +237,12 @@ export const catalogService = {
 
     let imageUrl: string | null = null;
     let bannerCloudRes: CloudinaryUploadResult | null = null;
+    const uploadedPublicIds: string[] = [];
     const bannerFile = file?.image?.[0] || (Array.isArray(file) ? file[0] : (file?.buffer ? file : undefined));
     if (bannerFile) {
       bannerCloudRes = await uploadToCloudinary(bannerFile.buffer, 'bedengan/catalogs');
       imageUrl = bannerCloudRes.secure_url;
+      uploadedPublicIds.push(bannerCloudRes.public_id);
     } else if (req.body?.image_url && typeof req.body.image_url === 'string') {
       imageUrl = req.body.image_url;
     } else if (req.body?.image && typeof req.body.image === 'string' && !req.body.image.startsWith('blob:')) {
@@ -262,87 +260,89 @@ export const catalogService = {
       }
     }
 
-    if (Array.isArray(rawItemsInput)) {
-      const itemImages = file?.item_images || [];
-      processedItems = [];
+    try {
+      if (Array.isArray(rawItemsInput)) {
+        const itemImages = file?.item_images || [];
+        processedItems = [];
 
-      for (let i = 0; i < rawItemsInput.length; i++) {
-        const itemObj = rawItemsInput[i];
-        const itemName = String(itemObj.name || '').trim();
-        if (!itemName) continue;
+        for (let i = 0; i < rawItemsInput.length; i++) {
+          const itemObj = rawItemsInput[i];
+          const itemName = String(itemObj.name || '').trim();
+          if (!itemName) continue;
 
-        let itemImgUrl: string | null = itemObj.image_url || null;
+          let itemImgUrl: string | null = itemObj.image_url || null;
 
-        // Cek apakah ada file yang diunggah untuk item ini (via file_index atau index urutan)
-        const fileIdx = itemObj.file_index !== undefined ? parseInt(itemObj.file_index, 10) : i;
-        const matchedFile = itemImages.find((_: any, idx: number) => idx === fileIdx) || itemImages[i];
+          // Cek apakah ada file yang diunggah untuk item ini (via file_index atau index urutan)
+          const fileIdx = itemObj.file_index !== undefined ? parseInt(itemObj.file_index, 10) : i;
+          const matchedFile = itemImages.find((_: any, idx: number) => idx === fileIdx) || itemImages[i];
 
-        if (matchedFile) {
-          try {
-            // Upload ke Cloudinary folder bedengan/catalogs/items
+          if (matchedFile) {
             const cloudRes = await uploadToCloudinary(
               matchedFile.buffer,
               'bedengan/catalogs/items'
             );
             itemImgUrl = cloudRes.secure_url;
-          } catch (uploadErr) {
-            console.error(`[Upload Item Image Error: ${itemName}]`, uploadErr);
-            // Fallback ke path lokal jika Cloudinary gagal/offline
-            if (matchedFile.filename) {
-              itemImgUrl = `/uploads/catalogs/${matchedFile.filename}`;
-            }
+            uploadedPublicIds.push(cloudRes.public_id);
           }
-        }
 
-        processedItems.push({
-          name: itemName,
-          image_url: itemImgUrl
+          processedItems.push({
+            name: itemName,
+            image_url: itemImgUrl
+          });
+        }
+      }
+
+      // Otomatis sinkronkan kolom tags dengan gabungan nama item jika items diisi
+      let tagsToSave = serializeTags(payload.tags);
+      if (processedItems && processedItems.length > 0) {
+        const itemsTagString = processedItems.map(item => item.name).filter(Boolean).join(', ');
+        if (itemsTagString) {
+          tagsToSave = itemsTagString;
+        }
+      }
+
+      if (tagsToSave) {
+        const tagsCheck = validateLength(tagsToSave, 255, 'Tags / Fasilitas');
+        if (!tagsCheck.isValid) throw new CatalogServiceError(tagsCheck.error || 'Tags terlalu panjang.', 400);
+      }
+
+      const newItem = await CatalogModel.create({
+        category,
+        name: payload.name,
+        price_text: payload.price_text || '',
+        description: payload.description || '',
+        location_note: payload.location_note || '',
+        contact_phone,
+        operating_hours,
+        image_url: imageUrl,
+        status: itemStatus,
+        applicant_name: payload.applicant_name || null,
+        social_handle: payload.social_handle || null,
+        tags: tagsToSave,
+        items: processedItems
+      });
+
+      if (bannerCloudRes && newItem?.id) {
+        await CloudImageModel.create({
+          file_key: bannerCloudRes.public_id,
+          file_url: bannerCloudRes.secure_url,
+          catalog_id: newItem.id,
+          uploader_id: req.admin?.id || null,
+          file_size: bannerCloudRes.bytes || bannerFile?.size || null,
+          mime_type: bannerFile?.mimetype || null
         });
       }
-    }
 
-    // Otomatis sinkronkan kolom tags dengan gabungan nama item jika items diisi
-    let tagsToSave = serializeTags(payload.tags);
-    if (processedItems && processedItems.length > 0) {
-      const itemsTagString = processedItems.map(item => item.name).filter(Boolean).join(', ');
-      if (itemsTagString) {
-        tagsToSave = itemsTagString;
+      return formatCatalogItem(req, newItem);
+    } catch (err) {
+      // Rollback seluruh aset Cloudinary yang baru diupload jika terjadi kegagalan di tengah proses
+      for (const publicId of uploadedPublicIds) {
+        await deleteFromCloudinary(publicId).catch((delErr) =>
+          console.error('[Cloudinary Rollback Create Catalog Error]', delErr)
+        );
       }
+      throw err;
     }
-
-    if (tagsToSave) {
-      const tagsCheck = validateLength(tagsToSave, 255, 'Tags / Fasilitas');
-      if (!tagsCheck.isValid) throw new CatalogServiceError(tagsCheck.error || 'Tags terlalu panjang.', 400);
-    }
-
-    const newItem = await CatalogModel.create({
-      category,
-      name: payload.name,
-      price_text: payload.price_text || '',
-      description: payload.description || '',
-      location_note: payload.location_note || '',
-      contact_phone,
-      operating_hours,
-      image_url: imageUrl,
-      status: itemStatus,
-      applicant_name: payload.applicant_name || null,
-      social_handle: payload.social_handle || null,
-      tags: tagsToSave,
-      items: processedItems
-    });
-
-    if (bannerCloudRes && newItem?.id) {
-      await CloudImageModel.create({
-        file_key: bannerCloudRes.public_id,
-        file_url: bannerCloudRes.secure_url,
-        catalog_id: newItem.id,
-        uploader_id: req.admin?.id || null,
-        file_size: bannerCloudRes.bytes || bannerFile?.size || null,
-        mime_type: bannerFile?.mimetype || null
-      });
-    }
-
-    return formatCatalogItem(req, newItem);
   },
 
   /**
@@ -412,21 +412,15 @@ export const catalogService = {
 
     let imageUrl = oldItem.image_url;
     let bannerCloudRes: CloudinaryUploadResult | null = null;
+    const uploadedPublicIds: string[] = [];
     const bannerFile = file?.image?.[0] || (Array.isArray(file) ? file[0] : (file?.buffer ? file : undefined));
-    if (bannerFile) {
-      // Hapus aset Cloudinary lama dan record di cloud_images
-      const oldImages = await CloudImageModel.getByCatalogId(id);
-      for (const img of oldImages) {
-        if (img.file_key) {
-          await deleteFromCloudinary(img.file_key).catch((err) =>
-            console.error('[Cloudinary Delete Catalog Banner Error]', err)
-          );
-        }
-      }
-      await CloudImageModel.deleteByCatalogId(id);
+    const oldBannerImages = bannerFile ? await CloudImageModel.getByCatalogId(id) : [];
 
+    // 1. Upload banner baru DULU sebelum menghapus banner lama (anti dead-link jika upload gagal)
+    if (bannerFile) {
       bannerCloudRes = await uploadToCloudinary(bannerFile.buffer, 'bedengan/catalogs');
       imageUrl = bannerCloudRes.secure_url;
+      uploadedPublicIds.push(bannerCloudRes.public_id);
     } else if (req.body?.image_url && typeof req.body.image_url === 'string') {
       imageUrl = req.body.image_url;
     } else if (req.body?.image && typeof req.body.image === 'string' && !req.body.image.startsWith('blob:')) {
@@ -444,93 +438,118 @@ export const catalogService = {
       }
     }
 
-    if (Array.isArray(rawItemsInput)) {
-      const itemImages = file?.item_images || [];
-      processedItems = [];
+    let updated: any;
+    try {
+      if (Array.isArray(rawItemsInput)) {
+        const itemImages = file?.item_images || [];
+        processedItems = [];
 
-      for (let i = 0; i < rawItemsInput.length; i++) {
-        const itemObj = rawItemsInput[i];
-        const itemName = String(itemObj.name || '').trim();
-        if (!itemName) continue;
+        for (let i = 0; i < rawItemsInput.length; i++) {
+          const itemObj = rawItemsInput[i];
+          const itemName = String(itemObj.name || '').trim();
+          if (!itemName) continue;
 
-        let itemImgUrl: string | null = itemObj.image_url || null;
+          let itemImgUrl: string | null = itemObj.image_url || null;
 
-        // Cek file gambar baru
-        const fileIdx = itemObj.file_index !== undefined ? parseInt(itemObj.file_index, 10) : i;
-        const matchedFile = itemImages.find((_: any, idx: number) => idx === fileIdx) || itemImages[i];
+          // Cek file gambar baru
+          const fileIdx = itemObj.file_index !== undefined ? parseInt(itemObj.file_index, 10) : i;
+          const matchedFile = itemImages.find((_: any, idx: number) => idx === fileIdx) || itemImages[i];
 
-        if (matchedFile) {
-          try {
+          if (matchedFile) {
             const cloudRes = await uploadToCloudinary(
               matchedFile.buffer,
               'bedengan/catalogs/items'
             );
             itemImgUrl = cloudRes.secure_url;
-          } catch (uploadErr) {
-            console.error(`[Upload Item Image Error: ${itemName}]`, uploadErr);
-            if (matchedFile.filename) {
-              itemImgUrl = `/uploads/catalogs/${matchedFile.filename}`;
-            }
+            uploadedPublicIds.push(cloudRes.public_id);
           }
-        }
 
-        processedItems.push({
-          name: itemName,
-          image_url: itemImgUrl
+          processedItems.push({
+            name: itemName,
+            image_url: itemImgUrl
+          });
+        }
+      } else if (oldItem.items) {
+        // Jika request update tidak mengirim field items, pertahankan items lama
+        try {
+          processedItems = typeof oldItem.items === 'string' ? JSON.parse(oldItem.items) : oldItem.items;
+        } catch {
+          processedItems = null;
+        }
+      }
+
+      let tags = oldItem.tags;
+      if (payload.tags !== undefined) {
+        const serializedTags = serializeTags(payload.tags);
+        if (serializedTags) {
+          const tagsCheck = validateLength(serializedTags, 255, 'Tags / Fasilitas');
+          if (!tagsCheck.isValid) throw new CatalogServiceError(tagsCheck.error || 'Tags terlalu panjang.', 400);
+        }
+        tags = serializedTags;
+      }
+
+      // Jika items diperbarui, sinkronkan juga tags
+      if (processedItems && processedItems.length > 0) {
+        const itemsTagString = processedItems.map(item => item.name).filter(Boolean).join(', ');
+        if (itemsTagString) {
+          tags = itemsTagString;
+        }
+      }
+
+      updated = await CatalogModel.update(id, {
+        category,
+        name,
+        price_text: payload.price_text !== undefined ? payload.price_text : oldItem.price_text,
+        description: payload.description !== undefined ? payload.description : oldItem.description,
+        location_note: payload.location_note !== undefined ? payload.location_note : oldItem.location_note,
+        contact_phone,
+        operating_hours,
+        image_url: imageUrl,
+        status,
+        applicant_name: payload.applicant_name !== undefined ? payload.applicant_name : oldItem.applicant_name,
+        social_handle: payload.social_handle !== undefined ? payload.social_handle : oldItem.social_handle,
+        tags,
+        items: processedItems
+      });
+
+      if (bannerCloudRes) {
+        await CloudImageModel.deleteByCatalogId(id);
+        await CloudImageModel.create({
+          file_key: bannerCloudRes.public_id,
+          file_url: bannerCloudRes.secure_url,
+          catalog_id: id,
+          uploader_id: req.admin?.id || null,
+          file_size: bannerCloudRes.bytes || bannerFile?.size || null,
+          mime_type: bannerFile?.mimetype || null
         });
       }
-    } else if (oldItem.items) {
-      // Jika request update tidak mengirim field items, pertahankan items lama
-      try {
-        processedItems = typeof oldItem.items === 'string' ? JSON.parse(oldItem.items) : oldItem.items;
-      } catch {
-        processedItems = null;
+    } catch (err) {
+      // Rollback seluruh aset baru di Cloudinary jika proses update/DB gagal
+      for (const publicId of uploadedPublicIds) {
+        await deleteFromCloudinary(publicId).catch((delErr) =>
+          console.error('[Cloudinary Rollback Update Catalog Error]', delErr)
+        );
       }
+      throw err;
     }
 
-    let tags = oldItem.tags;
-    if (payload.tags !== undefined) {
-      const serializedTags = serializeTags(payload.tags);
-      if (serializedTags) {
-        const tagsCheck = validateLength(serializedTags, 255, 'Tags / Fasilitas');
-        if (!tagsCheck.isValid) throw new CatalogServiceError(tagsCheck.error || 'Tags terlalu panjang.', 400);
-      }
-      tags = serializedTags;
-    }
-
-    // Jika items diperbarui, sinkronkan juga tags
-    if (processedItems && processedItems.length > 0) {
-      const itemsTagString = processedItems.map(item => item.name).filter(Boolean).join(', ');
-      if (itemsTagString) {
-        tags = itemsTagString;
-      }
-    }
-
-    const updated = await CatalogModel.update(id, {
-      category,
-      name,
-      price_text: payload.price_text !== undefined ? payload.price_text : oldItem.price_text,
-      description: payload.description !== undefined ? payload.description : oldItem.description,
-      location_note: payload.location_note !== undefined ? payload.location_note : oldItem.location_note,
-      contact_phone,
-      operating_hours,
-      image_url: imageUrl,
-      status,
-      applicant_name: payload.applicant_name !== undefined ? payload.applicant_name : oldItem.applicant_name,
-      social_handle: payload.social_handle !== undefined ? payload.social_handle : oldItem.social_handle,
-      tags,
-      items: processedItems
-    });
-
+    // 2. Hapus aset banner lama di Cloudinary setelah update DB berhasil
     if (bannerCloudRes) {
-      await CloudImageModel.create({
-        file_key: bannerCloudRes.public_id,
-        file_url: bannerCloudRes.secure_url,
-        catalog_id: id,
-        uploader_id: req.admin?.id || null,
-        file_size: bannerCloudRes.bytes || bannerFile?.size || null,
-        mime_type: bannerFile?.mimetype || null
-      });
+      const oldBannerKeys = new Set<string>();
+      for (const img of oldBannerImages) {
+        if (img.file_key && img.file_key !== bannerCloudRes.public_id) {
+          oldBannerKeys.add(img.file_key);
+        }
+      }
+      const fallbackOldBannerKey = extractCloudinaryPublicId(oldItem.image_url);
+      if (fallbackOldBannerKey && fallbackOldBannerKey !== bannerCloudRes.public_id) {
+        oldBannerKeys.add(fallbackOldBannerKey);
+      }
+      for (const publicId of oldBannerKeys) {
+        await deleteFromCloudinary(publicId).catch((err) =>
+          console.error('[Cloudinary Delete Old Catalog Banner Error]', err)
+        );
+      }
     }
 
     // Jika ada item_images lama yang diganti atau dihapus, bersihkan di Cloudinary
@@ -612,12 +631,17 @@ export const catalogService = {
 const cleanupCatalogAttachments = async (id: number | string, existing: any) => {
   // Hapus aset banner di Cloudinary & record di cloud_images
   const oldImages = await CloudImageModel.getByCatalogId(id);
+  const bannerKeys = new Set<string>();
   for (const img of oldImages) {
-    if (img.file_key) {
-      await deleteFromCloudinary(img.file_key).catch((err) =>
-        console.error('[Cloudinary Delete Catalog Banner Error]', err)
-      );
-    }
+    if (img.file_key) bannerKeys.add(img.file_key);
+  }
+  const fallbackBannerKey = extractCloudinaryPublicId(existing?.image_url);
+  if (fallbackBannerKey) bannerKeys.add(fallbackBannerKey);
+
+  for (const publicId of bannerKeys) {
+    await deleteFromCloudinary(publicId).catch((err) =>
+      console.error('[Cloudinary Delete Catalog Banner Error]', err)
+    );
   }
   await CloudImageModel.deleteByCatalogId(id);
 

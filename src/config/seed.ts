@@ -277,7 +277,7 @@ const runSeed = async () => {
         toilet_distance: 'Toilet ±30 meter',
         highlight_text: 'Akses Ramah Anak-anak',
         highlight_theme: 'green',
-        image_url: '/uploads/grounds/ground_a.jpg',
+        image_url: 'https://res.cloudinary.com/iwa6xewr/image/upload/v1794881815/bedengan/grounds/k1uedhmputmntmt5edju.jpg',
         description: 'Lokasi tepat di samping pos registrasi & area parkir utama. Kontur tanah sangat datar beralaskan rumput lembut.'
       },
       {
@@ -290,7 +290,7 @@ const runSeed = async () => {
         toilet_distance: 'Toilet Terdekat',
         highlight_text: 'View Panorama',
         highlight_theme: 'green',
-        image_url: '/uploads/grounds/ground_b.jpg',
+        image_url: 'https://res.cloudinary.com/iwa6xewr/image/upload/v1794881836/bedengan/grounds/gorn9qgv1dacc8myyi7i.jpg',
         description: 'Memiliki undakan terasering bertingkat dengan pemandangan terbuka menghadap lembah hutan pinus.'
       },
       {
@@ -303,7 +303,7 @@ const runSeed = async () => {
         toilet_distance: 'Toilet ±45 meter',
         highlight_text: 'Riverside Camp',
         highlight_theme: 'blue',
-        image_url: '/uploads/grounds/ground_c.jpg',
+        image_url: 'https://res.cloudinary.com/iwa6xewr/image/upload/v1794881854/bedengan/grounds/dew3wehbavvsr3nmiddh.jpg',
         description: 'Bersebelahan langsung dengan aliran air sungai Bedengan yang jernih dan dangkal. Udara sangat sejuk dan segar.'
       },
       {
@@ -316,7 +316,7 @@ const runSeed = async () => {
         toilet_distance: 'Toilet Khusus Blok D',
         highlight_text: 'Area Gathering Luas',
         highlight_theme: 'green',
-        image_url: '/uploads/grounds/ground_d.jpg',
+        image_url: 'https://res.cloudinary.com/iwa6xewr/image/upload/v1794881869/bedengan/grounds/typmvlt8fz3pj6tw7avn.jpg',
         description: 'Area terhampar luas di bagian atas bukit, memiliki lapangan api unggun bersama, favorit untuk gathering kantor atau pramuka.'
       },
       {
@@ -329,7 +329,7 @@ const runSeed = async () => {
         toilet_distance: 'Toilet Tengah',
         highlight_text: 'Fasilitas Lengkap',
         highlight_theme: 'green',
-        image_url: '/uploads/grounds/ground_e.jpg',
+        image_url: 'https://res.cloudinary.com/iwa6xewr/image/upload/v1794881886/bedengan/grounds/k6m8lcwbjlwfzj1pnhib.jpg',
         description: 'Sangat strategis bagi camper yang ingin kemudahan membeli makanan hangat, charger ponsel, dan dekat gazebo bersantai.'
       },
       {
@@ -342,7 +342,7 @@ const runSeed = async () => {
         toilet_distance: 'Toilet ±40 meter',
         highlight_text: 'Teduh & Rindang',
         highlight_theme: 'green',
-        image_url: '/uploads/grounds/ground_f.jpg',
+        image_url: 'https://res.cloudinary.com/iwa6xewr/image/upload/v1794881902/bedengan/grounds/hleoo17rps9l0uahtnqf.jpg',
         description: 'Dikelilingi tegakan pohon pinus tua yang tinggi dan rapat, menahan hembusan angin kencang serta sangat sejuk di siang hari.'
       },
       {
@@ -355,7 +355,7 @@ const runSeed = async () => {
         toilet_distance: 'Toilet ±55 meter',
         highlight_text: 'Jalur Trekking',
         highlight_theme: 'green',
-        image_url: '/uploads/grounds/ground_g.jpg',
+        image_url: 'https://res.cloudinary.com/iwa6xewr/image/upload/v1794881916/bedengan/grounds/utqngd9oqv1hbykbnunm.jpg',
         description: 'Berada di jalur lintasan menuju sumber mata air pegunungan, cocok untuk penikmat alam yang gemar berjalan santai.'
       },
       {
@@ -368,7 +368,7 @@ const runSeed = async () => {
         toilet_distance: 'Toilet ±70 meter',
         highlight_text: 'Private & Tenang',
         highlight_theme: 'green',
-        image_url: '/uploads/grounds/ground_h.jpg',
+        image_url: 'https://res.cloudinary.com/iwa6xewr/image/upload/v1794881933/bedengan/grounds/xsslpkcyyjal4q1qrfpv.jpg',
         description: 'Area kompak berkapasitas terbatas, ideal untuk keluarga kecil atau solo camper yang menginginkan privasi tinggi.'
       },
       {
@@ -381,7 +381,7 @@ const runSeed = async () => {
         toilet_distance: 'Toilet ±35 meter',
         highlight_text: 'Kids Friendly Water',
         highlight_theme: 'blue',
-        image_url: '/uploads/grounds/ground_i.jpg',
+        image_url: 'https://res.cloudinary.com/iwa6xewr/image/upload/v1794881949/bedengan/grounds/ruoszerzjnnigrwxzxpv.jpg',
         description: 'Sungai memiliki dasar bebatuan halus dan aliran tenang, sangat aman untuk aktivitas bermain air anak-anak didampingi orang tua.'
       },
       {
@@ -394,7 +394,7 @@ const runSeed = async () => {
         toilet_distance: 'Toilet 2 ±20 meter',
         highlight_text: 'Dekat Mushola',
         highlight_theme: 'green',
-        image_url: '/uploads/grounds/ground_j.jpg',
+        image_url: 'https://res.cloudinary.com/iwa6xewr/image/upload/v1794881964/bedengan/grounds/tpif3bf3pllwycsunjp4.jpg',
         description: 'Akses ibadah ke Mushola Al-Hidayah Bedengan hanya 1 menit jalan kaki. Dekat instalasi kran air bersih melimpah.'
       },
       {
@@ -407,7 +407,7 @@ const runSeed = async () => {
         toilet_distance: 'Toilet ±50 meter',
         highlight_text: 'Spot Fotogenik',
         highlight_theme: 'orange',
-        image_url: '/uploads/grounds/ground_k.jpg',
+        image_url: 'https://res.cloudinary.com/iwa6xewr/image/upload/v1794881980/bedengan/grounds/drwsvbmj3aqfnpncpou9.jpg',
         description: 'Menghadap ke timur sehingga mendapatkan pendar cahaya fajar (morning rays) pertama yang menembus celah pepohonan pinus.'
       },
       {
@@ -420,7 +420,7 @@ const runSeed = async () => {
         toilet_distance: 'Toilet ±65 meter',
         highlight_text: 'Spot Syahdu',
         highlight_theme: 'teal',
-        image_url: '/uploads/grounds/ground_l.jpg',
+        image_url: 'https://res.cloudinary.com/iwa6xewr/image/upload/v1794881996/bedengan/grounds/o1sz7z2n4lld7xkmygwt.jpg',
         description: 'Terletak persis pada tikungan alami aliran sungai jernih dengan hamparan batu kali alami. Sangat syahdu di sore dan malam hari.'
       },
       {
@@ -433,7 +433,7 @@ const runSeed = async () => {
         toilet_distance: 'Toilet ±80 meter',
         highlight_text: 'Sky Watchers Pick',
         highlight_theme: 'purple',
-        image_url: '/uploads/grounds/ground_m.jpg',
+        image_url: 'https://res.cloudinary.com/iwa6xewr/image/upload/v1794882010/bedengan/grounds/mvwjywqdravfk3wdmqwj.jpg',
         description: 'Zona perkemahan terjauh dari gerbang utama, memiliki tingkat polusi cahaya paling minim. Sempurna untuk menikmati taburan bintang malam (*stargazing*).'
       }
     ];
@@ -451,7 +451,7 @@ const runSeed = async () => {
            toilet_distance = VALUES(toilet_distance),
            highlight_text = VALUES(highlight_text),
            highlight_theme = VALUES(highlight_theme),
-           image_url = VALUES(image_url),
+           image_url = IF(image_url LIKE 'https://res.cloudinary.com/%', image_url, VALUES(image_url)),
            description = VALUES(description),
            is_active = TRUE`,
         [
@@ -505,8 +505,6 @@ const runSeed = async () => {
     // --- SEED SITE CONFIGS ---
     console.log('[SEED] Mengisi Site Configs...');
     const siteConfigs = [
-      ['overall_ground_map_url', '/uploads/maps/bedengan_map.png'],
-      ['evacuation_map_url', '/uploads/maps/evacuation_map.png'],
       ['etiquette_title', 'Etika Berkemah di Bedengan'],
       ['etiquette_description', 'Mohon jaga kelestarian alam hutan pinus Bedengan. Bawa kantong sampah sendiri, hindari membuat perapian liar di akar pohon pinus, dan hormati ketenangan sesama camper setelah pukul 22.00 WIB.'],
       ['about_bedengan', 'Bumi Perkemahan Bedengan terletak di Desa Selorejo, Kecamatan Dau, Kabupaten Malang. Kawasan hutan pinus asri dengan aliran sungai jernih dari lereng Gunung Panderman.'],
@@ -527,6 +525,20 @@ const runSeed = async () => {
       );
     }
 
+    // Pastikan key peta tidak menimpa URL Cloudinary yang sudah diupload admin (tidak memakai path lokal /uploads/)
+    const mapConfigKeys = [
+      ['overall_ground_map_url', process.env.DEFAULT_GROUND_MAP_URL || ''],
+      ['evacuation_map_url', process.env.DEFAULT_EVACUATION_MAP_URL || '']
+    ];
+    for (const [key, value] of mapConfigKeys) {
+      if (value) {
+        await conn.query(
+          `INSERT IGNORE INTO site_configs (config_key, config_value) VALUES (?, ?)`,
+          [key, value]
+        );
+      }
+    }
+
     // --- SEED CATALOGS ---
     console.log('[SEED] Mengisi Data Catalogs...');
     const catalogsData = [
@@ -539,7 +551,7 @@ const runSeed = async () => {
         location_note: 'Pos Utama Blok A',
         contact_phone: '081234567893',
         operating_hours: '08:00 - 20:00',
-        image_url: '/uploads/catalogs/rental_camp.jpg',
+        image_url: null,
         status: 'approved',
         applicant_name: 'Pak Bambang',
         social_handle: '@bedengancamprental',
@@ -553,7 +565,7 @@ const runSeed = async () => {
         location_note: 'Pintu Masuk Gerbang 2',
         contact_phone: '081298765432',
         operating_hours: '07:00 - 21:00',
-        image_url: '/uploads/catalogs/rental_berkah.jpg',
+        image_url: null,
         status: 'pending',
         applicant_name: 'Siti Aminah',
         social_handle: '@tenda_berkah_camp',
@@ -568,7 +580,7 @@ const runSeed = async () => {
         location_note: 'Dekat Ground E',
         contact_phone: '081234567890',
         operating_hours: '06:00 - 18:00',
-        image_url: '/uploads/catalogs/warung_soto.jpg',
+        image_url: null,
         status: 'approved',
         applicant_name: 'Bu Soto',
         social_handle: '@sotobedengan',
@@ -582,7 +594,7 @@ const runSeed = async () => {
         location_note: 'Sebelah Mushola Al-Hidayah Ground J',
         contact_phone: '081234567891',
         operating_hours: '07:00 - 20:00',
-        image_url: '/uploads/catalogs/warung_diroh.jpg',
+        image_url: null,
         status: 'approved',
         applicant_name: 'Bu Diroh',
         social_handle: '@warungbudiroh',
@@ -596,7 +608,7 @@ const runSeed = async () => {
         location_note: 'Depan Pos 1 Ground A',
         contact_phone: '081234567892',
         operating_hours: '08:00 - 17:00',
-        image_url: '/uploads/catalogs/warung_barokah.jpg',
+        image_url: null,
         status: 'approved',
         applicant_name: 'Pak Slamet',
         social_handle: '@warungbarokahdau',
@@ -610,7 +622,7 @@ const runSeed = async () => {
         location_note: 'Tepi Sungai Ground C',
         contact_phone: '081345678901',
         operating_hours: '15:00 - 23:00',
-        image_url: '/uploads/catalogs/kopi_senja.jpg',
+        image_url: null,
         status: 'pending',
         applicant_name: 'Budi Santoso',
         social_handle: '@kopisenjabedengan',
@@ -625,7 +637,7 @@ const runSeed = async () => {
         location_note: 'Basecamp Selorejo',
         contact_phone: '081399887766',
         operating_hours: '06:00 - 18:00',
-        image_url: '/uploads/catalogs/photographer_prime.jpg',
+        image_url: null,
         status: 'approved',
         applicant_name: 'Rahmat Hidayat',
         social_handle: '@theprimephotography',
@@ -639,7 +651,7 @@ const runSeed = async () => {
         location_note: 'Standby Ground B & K',
         contact_phone: '081277665544',
         operating_hours: '05:30 - 18:00',
-        image_url: '/uploads/catalogs/photographer_alan.jpg',
+        image_url: null,
         status: 'approved',
         applicant_name: 'Alan Maulana',
         social_handle: '@alanpicture.id',

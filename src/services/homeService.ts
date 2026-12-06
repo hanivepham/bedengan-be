@@ -6,7 +6,11 @@ import ReviewModel from '../models/ReviewModel';
 import AiLogModel from '../models/AiLogModel';
 import AuditLogModel from '../models/AuditLogModel';
 import { formatImageUrl } from '../utils/responseHelper';
-import { uploadToCloudinary } from '../utils/cloudinaryHelper';
+import {
+  uploadToCloudinary,
+  deleteFromCloudinary,
+  extractCloudinaryPublicId
+} from '../utils/cloudinaryHelper';
 
 export class HomeServiceError extends Error {
   statusCode: number;
@@ -153,20 +157,41 @@ export const homeService = {
   },
 
   /**
-   * Mengunggah gambar peta perkemahan atau evakuasi
+   * Mengunggah gambar peta perkemahan atau evakuasi ke Cloudinary (beserta pembersihan aset peta lama)
    */
   uploadMapImage: async (req: Request | any, file: any, mapType?: string) => {
     if (!file) {
       throw new HomeServiceError('File gambar peta wajib diunggah!', 400);
     }
 
-    const cloudRes = await uploadToCloudinary(file.buffer, 'bedengan/maps');
     const configKey = mapType === 'evacuation' ? 'evacuation_map_url' : 'overall_ground_map_url';
+    const existingConfigs = await ConfigModel.getByKeys([configKey]);
+    const oldMapUrl = existingConfigs[configKey] as string | undefined;
 
-    await ConfigModel.upsert(configKey, cloudRes.secure_url);
+    // 1. Upload gambar peta baru ke Cloudinary terlebih dahulu
+    const cloudRes = await uploadToCloudinary(file.buffer, 'bedengan/maps');
+
+    // 2. Simpan secure_url baru ke site_configs (rollback Cloudinary jika DB gagal)
+    try {
+      await ConfigModel.upsert(configKey, cloudRes.secure_url);
+    } catch (dbErr) {
+      await deleteFromCloudinary(cloudRes.public_id).catch((err) =>
+        console.error('[Cloudinary Rollback Map Error]', err)
+      );
+      throw dbErr;
+    }
+
+    // 3. Hapus aset peta lama di Cloudinary setelah data baru sukses tersimpan
+    const oldPublicId = extractCloudinaryPublicId(oldMapUrl);
+    if (oldPublicId && oldPublicId !== cloudRes.public_id) {
+      await deleteFromCloudinary(oldPublicId).catch((err) =>
+        console.error('[Cloudinary Delete Old Map Error]', err)
+      );
+    }
 
     return {
       config_key: configKey,
+      public_id: cloudRes.public_id,
       relative_path: cloudRes.secure_url,
       full_url: cloudRes.secure_url
     };

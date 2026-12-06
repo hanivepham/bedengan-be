@@ -1,4 +1,6 @@
-import cloudinary from '../config/cloudinary';
+import cloudinary, { isCloudinaryConfigured } from '../config/cloudinary';
+
+const CLOUDINARY_UPLOAD_TIMEOUT_MS = 30000;
 
 export interface CloudinaryUploadResult {
   secure_url: string;
@@ -14,16 +16,32 @@ export type CloudinaryFileInput =
   | { buffer?: Buffer; path?: string };
 
 /**
- * Mengunggah buffer file, objek Multer file, atau path file lokal ke Cloudinary menggunakan upload_stream / uploader.upload
- * @param {CloudinaryFileInput} fileInput - Buffer, Express.Multer.File, atau path string
- * @param {string} [folder='bedengan'] - Nama folder di Cloudinary (misal 'bedengan/catalogs', 'bedengan/catalogs/items')
- * @returns {Promise<CloudinaryUploadResult>}
+ * Mengekstrak Cloudinary public_id dari URL Cloudinary (secure_url)
+ * Contoh: https://res.cloudinary.com/<cloud>/image/upload/v12345/bedengan/maps/abc.png -> bedengan/maps/abc
+ */
+export const extractCloudinaryPublicId = (url?: string | null): string | null => {
+  if (!url || typeof url !== 'string' || !url.includes('res.cloudinary.com')) return null;
+  const match = url.match(/\/upload\/(?:v\d+\/)?(.+)\.[a-zA-Z0-9]+(?:\?.*)?$/);
+  return match ? match[1] : null;
+};
+
+/**
+ * Mengunggah buffer file (memoryStorage) atau objek Multer ke Cloudinary menggunakan upload_stream
+ * Aman untuk ephemeral filesystem (Render/Railway/Vercel) karena tidak menulis ke disk lokal
  */
 export const uploadToCloudinary = (
   fileInput: CloudinaryFileInput,
   folder: string = 'bedengan'
 ): Promise<CloudinaryUploadResult> => {
   return new Promise((resolve, reject) => {
+    if (!isCloudinaryConfigured()) {
+      return reject(
+        new Error(
+          'Konfigurasi Cloudinary belum lengkap di environment variables (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET atau CLOUDINARY_URL).'
+        )
+      );
+    }
+
     const target: Buffer | string | undefined = Buffer.isBuffer(fileInput)
       ? fileInput
       : typeof fileInput === 'string'
@@ -36,7 +54,29 @@ export const uploadToCloudinary = (
       return reject(new Error('File tidak ditemukan untuk diunggah ke Cloudinary.'));
     }
 
-    // Jika string (misal path file lokal dari diskStorage)
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error(`Timeout setelah ${CLOUDINARY_UPLOAD_TIMEOUT_MS / 1000} detik saat mengunggah gambar ke Cloudinary.`));
+      }
+    }, CLOUDINARY_UPLOAD_TIMEOUT_MS);
+
+    const done = (err: any, result?: any) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (err || !result) {
+        return reject(err || new Error('Gagal mengunggah gambar ke Cloudinary.'));
+      }
+      resolve({
+        secure_url: result.secure_url,
+        public_id: result.public_id,
+        bytes: result.bytes,
+        format: result.format
+      });
+    };
+
     if (typeof target === 'string') {
       cloudinary.uploader.upload(
         target,
@@ -44,38 +84,18 @@ export const uploadToCloudinary = (
           folder,
           resource_type: 'image'
         },
-        (error, result) => {
-          if (error || !result) {
-            return reject(error || new Error('Gagal mengunggah file ke Cloudinary'));
-          }
-          resolve({
-            secure_url: result.secure_url,
-            public_id: result.public_id,
-            bytes: result.bytes,
-            format: result.format
-          });
-        }
+        done
       );
       return;
     }
 
-    // Jika Buffer (memoryStorage)
+    // Streaming langsung dari RAM Buffer (Multer memoryStorage) ke Cloudinary
     const uploadStream = cloudinary.uploader.upload_stream(
       {
         folder,
         resource_type: 'image'
       },
-      (error, result) => {
-        if (error || !result) {
-          return reject(error || new Error('Gagal mengunggah buffer ke Cloudinary'));
-        }
-        resolve({
-          secure_url: result.secure_url,
-          public_id: result.public_id,
-          bytes: result.bytes,
-          format: result.format
-        });
-      }
+      done
     );
 
     uploadStream.end(target);
@@ -84,11 +104,9 @@ export const uploadToCloudinary = (
 
 /**
  * Menghapus file dari Cloudinary berdasarkan public_id
- * @param {string} publicId - ID publik file pada Cloudinary
- * @returns {Promise<any>}
  */
 export const deleteFromCloudinary = async (publicId: string): Promise<any> => {
-  if (!publicId) return null;
+  if (!publicId || !isCloudinaryConfigured()) return null;
   return cloudinary.uploader.destroy(publicId, {
     resource_type: 'image'
   });
@@ -96,6 +114,6 @@ export const deleteFromCloudinary = async (publicId: string): Promise<any> => {
 
 export default {
   uploadToCloudinary,
-  deleteFromCloudinary
+  deleteFromCloudinary,
+  extractCloudinaryPublicId
 };
-

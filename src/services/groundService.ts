@@ -3,7 +3,12 @@ import GroundModel from '../models/GroundModel';
 import ConfigModel from '../models/ConfigModel';
 import CloudImageModel from '../models/CloudImageModel';
 import { formatImageUrl } from '../utils/responseHelper';
-import { uploadToCloudinary, deleteFromCloudinary, CloudinaryUploadResult } from '../utils/cloudinaryHelper';
+import {
+  uploadToCloudinary,
+  deleteFromCloudinary,
+  extractCloudinaryPublicId,
+  CloudinaryUploadResult
+} from '../utils/cloudinaryHelper';
 import { isEmpty, validateEnum, validateLength } from '../utils/validator';
 import { CreateGroundDTO, UpdateGroundDTO, GroundEntity } from '../types';
 
@@ -84,7 +89,10 @@ export const groundService = {
     const formattedGrounds = grounds.map((g: any) => formatGroundItem(req, g));
 
     return {
-      overall_ground_map_url: formatImageUrl(req, configs.overall_ground_map_url || '/uploads/maps/bedengan_map.png'),
+      overall_ground_map_url: formatImageUrl(
+        req,
+        configs.overall_ground_map_url || process.env.DEFAULT_GROUND_MAP_URL || null
+      ),
       etiquette_summary: {
         title: configs.etiquette_title || 'Etika Berkemah di Bedengan',
         description: configs.etiquette_description || 'Mohon jaga kelestarian alam hutan pinus Bedengan. Bawa kantong sampah sendiri, hindari membuat perapian liar di akar pohon pinus, dan hormati ketenangan sesama camper setelah pukul 22.00 WIB.'
@@ -167,30 +175,40 @@ export const groundService = {
       imageUrl = payload.image_url;
     }
 
-    const newGround = await GroundModel.create({
-      code: cleanCode,
-      name: String(name).trim(),
-      capacity_badge: String(resolvedCapacityBadge).trim(),
-      description: description || '',
-      area_size: area_size || '',
-      terrain_feature: terrain_feature || '',
-      nearby_facility: nearby_facility || '',
-      toilet_distance: toilet_distance || '',
-      highlight_text: highlight_text || '',
-      highlight_theme: theme,
-      image_url: imageUrl,
-      is_active: parseGroundActiveStatus(is_active, status, 1)
-    });
-
-    if (cloudRes && newGround?.id) {
-      await CloudImageModel.create({
-        file_key: cloudRes.public_id,
-        file_url: cloudRes.secure_url,
-        ground_id: newGround.id,
-        uploader_id: req.admin?.id || null,
-        file_size: cloudRes.bytes || file?.size || null,
-        mime_type: file?.mimetype || null
+    let newGround: any;
+    try {
+      newGround = await GroundModel.create({
+        code: cleanCode,
+        name: String(name).trim(),
+        capacity_badge: String(resolvedCapacityBadge).trim(),
+        description: description || '',
+        area_size: area_size || '',
+        terrain_feature: terrain_feature || '',
+        nearby_facility: nearby_facility || '',
+        toilet_distance: toilet_distance || '',
+        highlight_text: highlight_text || '',
+        highlight_theme: theme,
+        image_url: imageUrl,
+        is_active: parseGroundActiveStatus(is_active, status, 1)
       });
+
+      if (cloudRes && newGround?.id) {
+        await CloudImageModel.create({
+          file_key: cloudRes.public_id,
+          file_url: cloudRes.secure_url,
+          ground_id: newGround.id,
+          uploader_id: req.admin?.id || null,
+          file_size: cloudRes.bytes || file?.size || null,
+          mime_type: file?.mimetype || null
+        });
+      }
+    } catch (dbErr) {
+      if (cloudRes?.public_id) {
+        await deleteFromCloudinary(cloudRes.public_id).catch((err) =>
+          console.error('[Cloudinary Rollback Create Ground Error]', err)
+        );
+      }
+      throw dbErr;
     }
 
     return formatGroundItem(req, newGround);
@@ -245,18 +263,10 @@ export const groundService = {
 
     let imageUrl = oldGround.image_url;
     let cloudRes: CloudinaryUploadResult | null = null;
-    if (file) {
-      // Hapus aset Cloudinary lama dan record di cloud_images
-      const oldImages = await CloudImageModel.getByGroundId(id);
-      for (const img of oldImages) {
-        if (img.file_key) {
-          await deleteFromCloudinary(img.file_key).catch((err) =>
-            console.error('[Cloudinary Delete Ground Error]', err)
-          );
-        }
-      }
-      await CloudImageModel.deleteByGroundId(id);
+    const oldImages = file ? await CloudImageModel.getByGroundId(id) : [];
 
+    // 1. Upload gambar baru ke Cloudinary DULU sebelum menghapus aset lama (anti dead-link jika upload gagal)
+    if (file) {
       cloudRes = await uploadToCloudinary(file.buffer, 'bedengan/grounds');
       imageUrl = cloudRes.secure_url;
     } else if (payload.image_url !== undefined) {
@@ -270,37 +280,68 @@ export const groundService = {
       oldGround.is_active ? 1 : 0
     );
 
-    const updatedGround = await GroundModel.update(id, {
-      code: cleanCode,
-      name: payload.name !== undefined ? String(payload.name).trim() : oldGround.name,
-      capacity_badge: incomingCapacityBadge !== undefined ? String(incomingCapacityBadge).trim() : oldGround.capacity_badge,
-      description: payload.description !== undefined ? payload.description : oldGround.description,
-      area_size: payload.area_size !== undefined ? payload.area_size : oldGround.area_size,
-      terrain_feature: payload.terrain_feature !== undefined ? payload.terrain_feature : oldGround.terrain_feature,
-      nearby_facility: payload.nearby_facility !== undefined ? payload.nearby_facility : oldGround.nearby_facility,
-      toilet_distance: payload.toilet_distance !== undefined ? payload.toilet_distance : oldGround.toilet_distance,
-      highlight_text: payload.highlight_text !== undefined ? payload.highlight_text : oldGround.highlight_text,
-      highlight_theme: theme,
-      image_url: imageUrl,
-      is_active: isActive
-    });
-
-    if (cloudRes) {
-      await CloudImageModel.create({
-        file_key: cloudRes.public_id,
-        file_url: cloudRes.secure_url,
-        ground_id: id,
-        uploader_id: req.admin?.id || null,
-        file_size: cloudRes.bytes || file?.size || null,
-        mime_type: file?.mimetype || null
+    // 2. Simpan perubahan ke database (rollback Cloudinary baru jika DB gagal)
+    let updatedGround: any;
+    try {
+      updatedGround = await GroundModel.update(id, {
+        code: cleanCode,
+        name: payload.name !== undefined ? String(payload.name).trim() : oldGround.name,
+        capacity_badge: incomingCapacityBadge !== undefined ? String(incomingCapacityBadge).trim() : oldGround.capacity_badge,
+        description: payload.description !== undefined ? payload.description : oldGround.description,
+        area_size: payload.area_size !== undefined ? payload.area_size : oldGround.area_size,
+        terrain_feature: payload.terrain_feature !== undefined ? payload.terrain_feature : oldGround.terrain_feature,
+        nearby_facility: payload.nearby_facility !== undefined ? payload.nearby_facility : oldGround.nearby_facility,
+        toilet_distance: payload.toilet_distance !== undefined ? payload.toilet_distance : oldGround.toilet_distance,
+        highlight_text: payload.highlight_text !== undefined ? payload.highlight_text : oldGround.highlight_text,
+        highlight_theme: theme,
+        image_url: imageUrl,
+        is_active: isActive
       });
+
+      if (cloudRes) {
+        await CloudImageModel.deleteByGroundId(id);
+        await CloudImageModel.create({
+          file_key: cloudRes.public_id,
+          file_url: cloudRes.secure_url,
+          ground_id: id,
+          uploader_id: req.admin?.id || null,
+          file_size: cloudRes.bytes || file?.size || null,
+          mime_type: file?.mimetype || null
+        });
+      }
+    } catch (dbErr) {
+      if (cloudRes?.public_id) {
+        await deleteFromCloudinary(cloudRes.public_id).catch((err) =>
+          console.error('[Cloudinary Rollback Update Ground Error]', err)
+        );
+      }
+      throw dbErr;
+    }
+
+    // 3. Hapus aset Cloudinary lama setelah upload baru & update DB berhasil
+    if (cloudRes) {
+      const keysToDelete = new Set<string>();
+      for (const img of oldImages) {
+        if (img.file_key && img.file_key !== cloudRes.public_id) {
+          keysToDelete.add(img.file_key);
+        }
+      }
+      const fallbackOldKey = extractCloudinaryPublicId(oldGround.image_url);
+      if (fallbackOldKey && fallbackOldKey !== cloudRes.public_id) {
+        keysToDelete.add(fallbackOldKey);
+      }
+      for (const publicId of keysToDelete) {
+        await deleteFromCloudinary(publicId).catch((err) =>
+          console.error('[Cloudinary Delete Old Ground Error]', err)
+        );
+      }
     }
 
     return formatGroundItem(req, updatedGround);
   },
 
   /**
-   * Menghapus zona ground
+   * Menghapus zona ground beserta seluruh aset gambar Cloudinary terkait
    */
   deleteGround: async (id: number | string) => {
     const oldGround = await GroundModel.findById(id);
@@ -309,12 +350,17 @@ export const groundService = {
     }
 
     const oldImages = await CloudImageModel.getByGroundId(id);
+    const keysToDelete = new Set<string>();
     for (const img of oldImages) {
-      if (img.file_key) {
-        await deleteFromCloudinary(img.file_key).catch((err) =>
-          console.error('[Cloudinary Delete Ground Error]', err)
-        );
-      }
+      if (img.file_key) keysToDelete.add(img.file_key);
+    }
+    const fallbackKey = extractCloudinaryPublicId(oldGround.image_url);
+    if (fallbackKey) keysToDelete.add(fallbackKey);
+
+    for (const publicId of keysToDelete) {
+      await deleteFromCloudinary(publicId).catch((err) =>
+        console.error('[Cloudinary Delete Ground Error]', err)
+      );
     }
     await CloudImageModel.deleteByGroundId(id);
 
