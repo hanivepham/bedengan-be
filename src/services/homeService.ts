@@ -16,15 +16,8 @@ export class HomeServiceError extends Error {
   }
 }
 
-const DEFAULT_GMAPS_CONFIG = {
-  gmaps_rating: '4.6',
-  gmaps_total_reviews: '6800',
-  gmaps_place_url:
-    'https://www.google.com/maps/place/Bumi+Perkemahan+Bedengan,+Selorejo/@-7.9396234,112.5285089,17z/data=!3m1!4b1!4m9!3m8!1s0x2e7883de82b88e3b:0xef56b8f39f00d6e0!5m2!4m1!1i2!8m2!3d-7.9396234!4d112.5310838!16s%2Fg%2F11b6xgzj_2'
-};
-
 /**
- * Helper: Format seluruh site_configs dengan URL gambar absolut & fallback aman Google Maps
+ * Helper: Format seluruh site_configs dengan URL gambar absolut
  */
 const formatSiteConfigs = (req: Request | any, rawConfigs: Record<string, any>) => {
   const configs: Record<string, any> = {};
@@ -36,52 +29,12 @@ const formatSiteConfigs = (req: Request | any, rawConfigs: Record<string, any>) 
     configs[key] = formattedVal;
   });
 
-  if (configs.gmaps_rating === undefined || configs.gmaps_rating === null || String(configs.gmaps_rating).trim() === '') {
-    configs.gmaps_rating = DEFAULT_GMAPS_CONFIG.gmaps_rating;
-  }
-  if (
-    configs.gmaps_total_reviews === undefined ||
-    configs.gmaps_total_reviews === null ||
-    String(configs.gmaps_total_reviews).trim() === ''
-  ) {
-    configs.gmaps_total_reviews = DEFAULT_GMAPS_CONFIG.gmaps_total_reviews;
-  }
-  if (
-    configs.gmaps_place_url === undefined ||
-    configs.gmaps_place_url === null ||
-    String(configs.gmaps_place_url).trim() === ''
-  ) {
-    configs.gmaps_place_url = DEFAULT_GMAPS_CONFIG.gmaps_place_url;
-  }
-
   return configs;
-};
-
-/**
- * Helper: Parse konfigurasi Google Maps menjadi objek numerik aman (tanpa NaN) untuk analytics
- */
-const parseGoogleMapsAnalytics = (rawConfigs: Record<string, any>) => {
-  const rawRating = rawConfigs?.gmaps_rating;
-  const parsedRating = parseFloat(String(rawRating ?? ''));
-  const rating = Number.isFinite(parsedRating) && parsedRating >= 0 && parsedRating <= 5 ? parsedRating : 4.6;
-
-  const rawTotal = rawConfigs?.gmaps_total_reviews;
-  const parsedTotal = parseInt(String(rawTotal ?? ''), 10);
-  const total_reviews = Number.isFinite(parsedTotal) && parsedTotal >= 0 ? parsedTotal : 6800;
-
-  const rawUrl = rawConfigs?.gmaps_place_url ? String(rawConfigs.gmaps_place_url).trim() : '';
-  const place_url = rawUrl || DEFAULT_GMAPS_CONFIG.gmaps_place_url;
-
-  return {
-    rating,
-    total_reviews,
-    place_url
-  };
 };
 
 export const homeService = {
   /**
-   * Mengambil seluruh konfigurasi situs (termasuk fallback Google Maps rating)
+   * Mengambil seluruh konfigurasi situs
    */
   getConfigs: async (req: Request | any) => {
     const rawConfigs = await ConfigModel.getAll();
@@ -92,7 +45,7 @@ export const homeService = {
    * Mengambil data halaman beranda publik
    */
   getHomeData: async (req: Request | any) => {
-    // 1. Ambil site_configs dengan fallback default aman
+    // 1. Ambil site_configs
     const rawConfigs = await ConfigModel.getAll();
     const configs = formatSiteConfigs(req, rawConfigs);
 
@@ -153,15 +106,14 @@ export const homeService = {
   },
 
   /**
-   * Mengambil data analitik siap-grafik untuk Dashboard Web Admin (AI, Rating Ulasan, Google Maps, & Audit Logs)
+   * Mengambil data analitik siap-grafik untuk Dashboard Web Admin (AI, Rating Ulasan, & Audit Logs)
    */
   getAnalytics: async () => {
-    const [aiSummary, topicDistribution, reviewDistribution, recentAuditLogs, gmapsConfigs] = await Promise.all([
+    const [aiSummary, topicDistribution, reviewDistribution, recentAuditLogs] = await Promise.all([
       AiLogModel.getSummaryStats(),
       AiLogModel.getTopicDistribution(),
       ReviewModel.getRatingDistribution(),
-      AuditLogModel.findRecent(20),
-      ConfigModel.getByKeys(['gmaps_rating', 'gmaps_total_reviews', 'gmaps_place_url'])
+      AuditLogModel.findRecent(20)
     ]);
 
     return {
@@ -170,7 +122,6 @@ export const homeService = {
         topic_distribution: topicDistribution
       },
       review_distribution: reviewDistribution,
-      google_maps: parseGoogleMapsAnalytics(gmapsConfigs),
       recent_audit_logs: recentAuditLogs
     };
   },
@@ -189,58 +140,14 @@ export const homeService = {
   },
 
   /**
-   * Memperbarui banyak konfigurasi situs sekaligus (dengan validasi khusus key Google Maps)
+   * Memperbarui banyak konfigurasi situs sekaligus
    */
   updateConfigs: async (req: Request | any, updates: Record<string, any>) => {
     if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
       throw new HomeServiceError('Payload konfigurasi tidak valid.', 400);
     }
 
-    const sanitizedUpdates: Record<string, any> = { ...updates };
-
-    // Validasi gmaps_rating (angka 0 s/d 5)
-    if (Object.prototype.hasOwnProperty.call(updates, 'gmaps_rating')) {
-      const rawRating = String(updates.gmaps_rating ?? '').trim();
-      const parsedRating = Number(rawRating);
-      if (rawRating === '' || !Number.isFinite(parsedRating) || parsedRating < 0 || parsedRating > 5) {
-        throw new HomeServiceError('Nilai gmaps_rating harus berupa angka valid antara 0 sampai 5.', 400);
-      }
-      sanitizedUpdates.gmaps_rating = String(parsedRating);
-    }
-
-    // Validasi gmaps_total_reviews (angka bulat >= 0)
-    if (Object.prototype.hasOwnProperty.call(updates, 'gmaps_total_reviews')) {
-      const rawTotal = String(updates.gmaps_total_reviews ?? '').trim();
-      const parsedTotal = Number(rawTotal);
-      if (
-        rawTotal === '' ||
-        !Number.isFinite(parsedTotal) ||
-        !Number.isInteger(parsedTotal) ||
-        parsedTotal < 0
-      ) {
-        throw new HomeServiceError('Nilai gmaps_total_reviews harus berupa bilangan bulat >= 0.', 400);
-      }
-      sanitizedUpdates.gmaps_total_reviews = String(parsedTotal);
-    }
-
-    // Validasi gmaps_place_url (string URL http/https valid)
-    if (Object.prototype.hasOwnProperty.call(updates, 'gmaps_place_url')) {
-      const rawUrl = typeof updates.gmaps_place_url === 'string' ? updates.gmaps_place_url.trim() : '';
-      if (!rawUrl) {
-        throw new HomeServiceError('Nilai gmaps_place_url wajib berupa URL valid.', 400);
-      }
-      try {
-        const parsedUrl = new URL(rawUrl);
-        if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-          throw new Error('Invalid protocol');
-        }
-      } catch {
-        throw new HomeServiceError('Nilai gmaps_place_url harus berupa URL valid (diawali http:// atau https://).', 400);
-      }
-      sanitizedUpdates.gmaps_place_url = rawUrl;
-    }
-
-    const updatedConfigs = await ConfigModel.upsertMany(sanitizedUpdates);
+    const updatedConfigs = await ConfigModel.upsertMany(updates);
 
     return formatSiteConfigs(req, updatedConfigs);
   },
@@ -267,4 +174,3 @@ export const homeService = {
 };
 
 export default homeService;
-
