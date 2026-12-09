@@ -6,17 +6,22 @@ import pool from '../config/db';
 export const CatalogModel = {
   findAll: async ({ category, status, search }: { category?: string; status?: string; search?: string } = {}) => {
     let sql = `
-      SELECT 
+      SELECT
         c.*,
         ci.file_url,
         COALESCE(ci.file_url, c.image_url) AS image_url,
         COALESCE(ci.file_url, c.image_url) AS banner_url
       FROM catalogs c
-      LEFT JOIN cloud_images ci ON ci.id = (
-        SELECT MAX(sub_ci.id)
-        FROM cloud_images sub_ci
-        WHERE sub_ci.catalog_id = c.id
-      )
+      LEFT JOIN (
+        SELECT sub1.catalog_id, sub1.file_url
+        FROM cloud_images sub1
+        INNER JOIN (
+          SELECT catalog_id, MAX(id) AS max_id
+          FROM cloud_images
+          WHERE catalog_id IS NOT NULL
+          GROUP BY catalog_id
+        ) sub2 ON sub1.id = sub2.max_id
+      ) ci ON ci.catalog_id = c.id
       WHERE 1=1
     `;
     const params: any[] = [];
@@ -51,17 +56,22 @@ export const CatalogModel = {
 
   findById: async (id: number | string) => {
     const [rows]: any = await pool.query(
-      `SELECT 
-        c.*, 
+      `SELECT
+        c.*,
         ci.file_url,
         COALESCE(ci.file_url, c.image_url) AS image_url,
         COALESCE(ci.file_url, c.image_url) AS banner_url
       FROM catalogs c
-      LEFT JOIN cloud_images ci ON ci.id = (
-        SELECT MAX(sub_ci.id)
-        FROM cloud_images sub_ci
-        WHERE sub_ci.catalog_id = c.id
-      )
+      LEFT JOIN (
+        SELECT sub1.catalog_id, sub1.file_url
+        FROM cloud_images sub1
+        INNER JOIN (
+          SELECT catalog_id, MAX(id) AS max_id
+          FROM cloud_images
+          WHERE catalog_id IS NOT NULL
+          GROUP BY catalog_id
+        ) sub2 ON sub1.id = sub2.max_id
+      ) ci ON ci.catalog_id = c.id
       WHERE c.id = ?`,
       [id]
     );
@@ -176,4 +186,3 @@ export const CatalogModel = {
 };
 
 export default CatalogModel;
-

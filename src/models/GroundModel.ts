@@ -6,13 +6,20 @@ import pool from '../config/db';
 export const GroundModel = {
   findAll: async () => {
     const [rows]: any = await pool.query(
-      `SELECT 
-        g.*, 
+      `SELECT
+        g.*,
         COALESCE(ci.file_url, g.image_url) AS image_url
        FROM grounds g
-       LEFT JOIN cloud_images ci ON ci.id = (
-         SELECT MAX(sub_ci.id) FROM cloud_images sub_ci WHERE sub_ci.ground_id = g.id
-       )
+       LEFT JOIN (
+         SELECT sub1.ground_id, sub1.file_url
+         FROM cloud_images sub1
+         INNER JOIN (
+           SELECT ground_id, MAX(id) AS max_id
+           FROM cloud_images
+           WHERE ground_id IS NOT NULL
+           GROUP BY ground_id
+         ) sub2 ON sub1.id = sub2.max_id
+       ) ci ON ci.ground_id = g.id
        ORDER BY g.code ASC`
     );
     return rows;
@@ -20,13 +27,20 @@ export const GroundModel = {
 
   findById: async (id: number | string) => {
     const [rows]: any = await pool.query(
-      `SELECT 
-        g.*, 
+      `SELECT
+        g.*,
         COALESCE(ci.file_url, g.image_url) AS image_url
        FROM grounds g
-       LEFT JOIN cloud_images ci ON ci.id = (
-         SELECT MAX(sub_ci.id) FROM cloud_images sub_ci WHERE sub_ci.ground_id = g.id
-       )
+       LEFT JOIN (
+         SELECT sub1.ground_id, sub1.file_url
+         FROM cloud_images sub1
+         INNER JOIN (
+           SELECT ground_id, MAX(id) AS max_id
+           FROM cloud_images
+           WHERE ground_id IS NOT NULL
+           GROUP BY ground_id
+         ) sub2 ON sub1.id = sub2.max_id
+       ) ci ON ci.ground_id = g.id
        WHERE g.id = ?`,
       [id]
     );
@@ -37,14 +51,21 @@ export const GroundModel = {
     const isNum = !isNaN(Number(identifier));
     const numId = isNum ? parseInt(String(identifier), 10) : -1;
     const [rows]: any = await pool.query(
-      `SELECT 
-        g.*, 
+      `SELECT
+        g.*,
         COALESCE(ci.file_url, g.image_url) AS image_url
        FROM grounds g
-       LEFT JOIN cloud_images ci ON ci.id = (
-         SELECT MAX(sub_ci.id) FROM cloud_images sub_ci WHERE sub_ci.ground_id = g.id
-       )
-       WHERE UPPER(g.code) = UPPER(?) OR g.id = ? 
+       LEFT JOIN (
+         SELECT sub1.ground_id, sub1.file_url
+         FROM cloud_images sub1
+         INNER JOIN (
+           SELECT ground_id, MAX(id) AS max_id
+           FROM cloud_images
+           WHERE ground_id IS NOT NULL
+           GROUP BY ground_id
+         ) sub2 ON sub1.id = sub2.max_id
+       ) ci ON ci.ground_id = g.id
+       WHERE UPPER(g.code) = UPPER(?) OR g.id = ?
        LIMIT 1`,
       [identifier, numId]
     );
@@ -136,4 +157,3 @@ export const GroundModel = {
 };
 
 export default GroundModel;
-
